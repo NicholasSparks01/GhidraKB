@@ -1,0 +1,8 @@
+ext.ghidraInstallDir = System.getenv("GHIDRA_INSTALL_DIR")
+if (ghidraInstallDir == null || ghidraInstallDir.isEmpty()) {
+    throw new GradleException(
+        "GHIDRA_INSTALL_DIR is not set! Export it to point at your Ghidra install root, " +
+        "e.g.: export GHIDRA_INSTALL_DIR=/opt/ghidra_11.x_PUBLIC")
+}
+
+apply from: new File(ghidraInstallDir, "support/buildExtension.gradle")

@@ -1,0 +1,429 @@
+package kb;
+
+import ghidra.framework.plugintool.PluginTool;
+import ghidra.program.model.listing.Program;
+import ghidra.program.util.ProgramLocation;
+import ghidra.util.Msg;
+import kb.model.KbPage;
+import kb.model.KbReference;
+import kb.storage.CurrentUser;
+import kb.storage.KbLinkResolver;
+import kb.sync.ExternalPage;
+import kb.sync.MarkdownSyncEngine;
+import kb.ui.KbPageTransferHandler;
+
+import javax.swing.JFileChooser;
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
+import java.awt.Component;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Orchestrates every userfacing aciton. TreeController and EditorController together
+ * drives PageService and SyncService and owns the dialogs JOptionPane/JFileChooser.
+ * 
+ */
+public class PageController implements TreeController.SelectionListener, KbPageTransferHandler.Callback,
+        EditorController.Listener, MarkdownSyncEngine.ConflictResolver, TreeController.ContextMenuListener {
+
+    private final PluginTool tool;
+    private final Component dialogParent;
+    // Not final: TreeController/EditorController NEED this controller as
+    // their selection-listener/callback at *their* construction time, so
+    // this controller has to exist first with these two filled in just
+    // after, via wire() -- see KnowledgeBaseProvider.initializeUI().
+    private TreeController treeController;
+    private EditorController editorController;
+
+    private Program program;
+    private SyncService syncService;
+    private List<KbPage> allPages = List.of();
+
+    public PageController(PluginTool tool, Component dialogParent) {
+        this.tool = tool;
+        this.dialogParent = dialogParent;
+    }
+
+    void wire(TreeController treeController, EditorController editorController) {
+        this.treeController = treeController;
+        this.editorController = editorController;
+    }
+
+    // -------------------------------
+    // Program lifecycle
+    // -------------------------------
+
+    public void programOpened(Program newProgram) {
+        this.program = newProgram;
+        refresh();
+    }
+
+    public void programClosed() {
+        if (syncService != null) {
+            syncService.stopWatching();
+        }
+        this.program = null;
+        this.syncService = null;
+        allPages = List.of();
+        treeController.clear();
+        editorController.showEmptyState("No program is open.");
+    }
+
+    /** Reloads pages from the program (running a sync reconcile first, if
+     *  configured) and refreshes the tree, restoring whatever page was
+     *  selected before the reload so the viewer/breadcrumb/tags panels
+     *  pick up anything that changed (e.g. an external sync edit to the
+     *  page that's currently open). */
+    void refresh() {
+        if (program == null) {
+            editorController.showEmptyState("No program is open.");
+            return;
+        }
+
+        if (syncService == null) {
+            syncService = new SyncService(program);
+        }
+        syncService.ensureWatching(this::refresh);
+        if (syncService.isConfigured()) {
+            syncService.reconcile(this);
+        }
+
+        KbPage previouslySelected = treeController.getSelectedPage();
+        String previouslySelectedId = previouslySelected == null ? null : previouslySelected.getId();
+
+        allPages = new PageService(program).loadAll();
+        treeController.setPages(allPages);
+
+        if (allPages.isEmpty()) {
+            editorController.showEmptyState(
+                    "This Knowledge Base is empty.\n\nClick \"New Page\" in the toolbar to create the first page.");
+        } else if (previouslySelectedId == null) {
+            editorController.showEmptyState("Select a page on the left, or create a new one.");
+        } else if (allPages.stream().anyMatch(p -> p.getId().equals(previouslySelectedId))) {
+            // selectedPage is otherwise a stale snapshot from the load
+            // before this one -- re-selecting re-fires the tree selection
+            // listener, which re-renders the viewer/breadcrumb/tags panels
+            // from the freshly-loaded data.
+            treeController.selectPage(previouslySelectedId);
+        } else {
+            editorController.showEmptyState("This page is no longer available.\n\nSelect another page on the left.");
+        }
+    }
+
+    // --------------------------------------
+    // Page CRUD actions (toolbar)
+    // --------------------------------------
+
+    public void createPage(String parentId) {
+        if (program == null) {
+            Msg.showWarn(this, dialogParent, "Knowledge Base", "Open a program first.");
+            return;
+        }
+        String title = JOptionPane.showInputDialog(dialogParent, "Page title:", "New Page",
+                JOptionPane.PLAIN_MESSAGE);
+        if (title == null || title.trim().isEmpty()) {
+            return;
+        }
+
+        KbPage page = new PageService(program).createPage(title.trim(), parentId, CurrentUser.get());
+
+        refresh();
+        treeController.selectPage(page.getId());
+        enterEditMode();
+    }
+
+    public void createSubPage() {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null) {
+            Msg.showInfo(this, dialogParent, "Knowledge Base", "Select a parent page first.");
+            return;
+        }
+        createPage(selected.getId());
+    }
+
+    public void renamePage() {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null || program == null) {
+            Msg.showInfo(this, dialogParent, "Knowledge Base", "Select a page first.");
+            return;
+        }
+        String newTitle = (String) JOptionPane.showInputDialog(dialogParent, "New title:",
+                "Rename Page", JOptionPane.PLAIN_MESSAGE, null, null, selected.getTitle());
+        if (newTitle == null) {
+            return;
+        }
+        String trimmed = newTitle.trim();
+        if (trimmed.isEmpty() || trimmed.equals(selected.getTitle())) {
+            return;
+        }
+
+        new PageService(program).rename(selected, trimmed, CurrentUser.get());
+
+        refresh();
+        treeController.selectPage(selected.getId());
+    }
+
+    public void enterEditMode() {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null) {
+            return;
+        }
+        editorController.enterEditMode(selected.getMarkdownBody());
+    }
+
+    public void saveEdits() {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null || program == null) {
+            return;
+        }
+        new PageService(program).saveBody(selected, editorController.getEditedText(), CurrentUser.get());
+
+        refresh();
+        treeController.selectPage(selected.getId());
+    }
+
+    public void deleteSelectedPage() {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null || program == null) {
+            return;
+        }
+        PageService pageService = new PageService(program);
+        if (pageService.hasChildren(allPages, selected.getId())) {
+            Msg.showWarn(this, dialogParent, "Knowledge Base",
+                    "This page has sub-pages. Move or delete them first.");
+            return;
+        }
+        int confirm = JOptionPane.showConfirmDialog(dialogParent,
+                "Delete \"" + selected.getTitle() + "\"? This cannot be undone within the panel"
+                        + " (though Ghidra's program Undo may still recover it).",
+                "Confirm Delete", JOptionPane.YES_NO_OPTION);
+        if (confirm != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        if (syncService != null) {
+            syncService.notifyPageDeleted(selected);
+        }
+        pageService.delete(selected);
+
+        treeController.clearSelection();
+        refresh();
+    }
+
+    /** Called externally (by KnowledgeBasePlugin's "Add Knowledge Base
+     *  Reference Here" context action) to insert a kb-link for the
+     *  program's current cursor location into the page currently open in
+     *  the editor. */
+    public void insertAddressReferenceAtCursor(ProgramLocation location) {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null) {
+            Msg.showWarn(this, dialogParent, "Knowledge Base",
+                    "Open or create a page first, then add a reference to it.");
+            return;
+        }
+        if (location == null || location.getAddress() == null) {
+            return;
+        }
+        String snippet = "[[address:" + location.getAddress() + "]]";
+        if (!editorController.isEditing()) {
+            editorController.enterEditMode(selected.getMarkdownBody());
+        }
+        editorController.insertSnippetAtCursor(snippet);
+    }
+
+    // ----------------------------------------------------------------
+    // TreeController.SelectionListener
+    // ----------------------------------------------------------------
+
+    @Override
+    public void onPageSelected(KbPage page) {
+        editorController.showPage(page, allPages);
+    }
+
+    // ----------------------------------------------------------------
+    // TreeController.ContextMenuListener (tree right-click menu)
+    // ----------------------------------------------------------------
+
+    @Override
+    public void onCreateNote(String parentId) {
+        createPage(parentId);
+    }
+
+    @Override
+    public void onRenameNote() {
+        renamePage();
+    }
+
+    @Override
+    public void onDeleteNote() {
+        deleteSelectedPage();
+    }
+
+    // ----------------------------------------------------------------
+    // EditorController.Listener (tags + kb-link clicks)
+    // ----------------------------------------------------------------
+
+    /** Also accepts a comma-separated batch (e.g. "a, b, c") so typing
+     *  several tags at once still works. */
+    @Override
+    public void onAddTag(String rawInput) {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null || program == null) {
+            Msg.showInfo(this, dialogParent, "Knowledge Base", "Select a page first.");
+            return;
+        }
+        List<String> newTags = new ArrayList<>(selected.getTags());
+        boolean changed = false;
+        for (String tag : rawInput.split(",")) {
+            String trimmed = tag.trim();
+            if (!trimmed.isEmpty() && !newTags.contains(trimmed)) {
+                newTags.add(trimmed);
+                changed = true;
+            }
+        }
+        if (changed) {
+            saveTags(selected, newTags);
+        }
+    }
+
+    @Override
+    public void onRemoveTag(String tag) {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null || program == null) {
+            return;
+        }
+        List<String> newTags = new ArrayList<>(selected.getTags());
+        if (newTags.remove(tag)) {
+            saveTags(selected, newTags);
+        }
+    }
+
+    private void saveTags(KbPage page, List<String> newTags) {
+        new PageService(program).setTags(page, newTags, CurrentUser.get());
+        refresh();
+        treeController.selectPage(page.getId());
+    }
+
+    @Override
+    public void onLinkActivated(KbReference ref) {
+        if (program == null) {
+            Msg.showWarn(this, dialogParent, "Knowledge Base", "No program is open to navigate in.");
+            return;
+        }
+        new KbLinkResolver(tool, program).resolve(ref);
+    }
+
+    // ----------------------------------------------------------------
+    // KbPageTransferHandler.Callback (drag-and-drop)
+    // ----------------------------------------------------------------
+
+    @Override
+    public boolean canMove(KbPage dragged, KbPage targetParentOrNull) {
+        if (program == null) {
+            return false;
+        }
+        return new PageService(program).canMove(dragged, targetParentOrNull, allPages);
+    }
+
+    @Override
+    public void movePage(KbPage dragged, KbPage targetParentOrNull, int dropIndex) {
+        if (program == null || !canMove(dragged, targetParentOrNull)) {
+            return;
+        }
+        new PageService(program).move(dragged, targetParentOrNull, dropIndex, allPages);
+
+        // Deferred: this runs from inside TransferHandler.importData(),
+        // still nested inside Swing's drop handling. Rebuilding the tree
+        // model here would yank away the TreePath the drop machinery
+        // captured before the drop, so its post-drop cleanup (clearing the
+        // drop-line indicator) resolves stale nodes and NPEs inside
+        // BasicTreeUI/FlatTreeUI. Letting the drop finish unwinding first
+        // avoids that.
+        String draggedId = dragged.getId();
+        SwingUtilities.invokeLater(() -> {
+            refresh();
+            treeController.selectPage(draggedId);
+        });
+    }
+
+    // -------------------------------
+    // Markdown folder sync
+    // -------------------------------
+
+    public void configureSyncFolder() {
+        if (program == null) {
+            Msg.showWarn(this, dialogParent, "Knowledge Base", "Open a program first.");
+            return;
+        }
+        if (syncService == null) {
+            syncService = new SyncService(program);
+        }
+        String current = syncService.getFolderPath();
+
+        Object[] options = current == null
+                ? new Object[] {"Choose Folder...", "Cancel"}
+                : new Object[] {"Change Folder...", "Disable Sync", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(dialogParent,
+                current == null ? "This Knowledge Base isn't syncing to a markdown folder yet."
+                        : "Currently syncing with:\n" + current,
+                "Knowledge Base Sync", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
+                null, options, options[0]);
+        if (choice < 0 || "Cancel".equals(options[choice])) {
+            return;
+        }
+        if ("Disable Sync".equals(options[choice])) {
+            syncService.disable();
+            refresh();
+            return;
+        }
+
+        JFileChooser chooser = new JFileChooser(current);
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        chooser.setDialogTitle("Choose Sync Folder");
+        if (chooser.showOpenDialog(dialogParent) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        String chosenPath = chooser.getSelectedFile().getAbsolutePath();
+
+        try {
+            int unrecognized = syncService.countUnrecognizedFiles(allPages, chosenPath);
+            if (unrecognized > 0) {
+                int confirm = JOptionPane.showConfirmDialog(dialogParent,
+                        "This folder has " + unrecognized + " existing note(s) that will be imported as "
+                                + "new Knowledge Base pages, and this KB's " + allPages.size()
+                                + " existing page(s) will be written here as new files.\n\nContinue?",
+                        "Knowledge Base Sync", JOptionPane.YES_NO_OPTION);
+                if (confirm != JOptionPane.YES_OPTION) {
+                    return;
+                }
+            }
+        } catch (IOException e) {
+            Msg.showError(this, dialogParent, "Knowledge Base", "Could not read that folder.", e);
+            return;
+        }
+
+        syncService.setFolderPath(chosenPath);
+        refresh();
+    }
+
+    @Override
+    public boolean resolveConflict(KbPage internalPage, ExternalPage externalPage) {
+        int choice = JOptionPane.showOptionDialog(dialogParent,
+                "\"" + internalPage.getTitle() + "\" changed both in Ghidra and in its synced file "
+                        + "since the last sync.\n\nWhich version do you want to keep?",
+                "Knowledge Base Sync Conflict", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                null, new Object[] {"Keep Ghidra Version", "Keep File Version"}, "Keep Ghidra Version");
+        return choice != 1;
+    }
+
+    @Override
+    public boolean confirmDeleted(KbPage internalPage) {
+        int confirm = JOptionPane.showConfirmDialog(dialogParent,
+                "The synced markdown file for \"" + internalPage.getTitle() + "\" is missing -- "
+                        + "delete this page from the Knowledge Base too?",
+                "Knowledge Base Sync", JOptionPane.YES_NO_OPTION);
+        return confirm == JOptionPane.YES_OPTION;
+    }
+}

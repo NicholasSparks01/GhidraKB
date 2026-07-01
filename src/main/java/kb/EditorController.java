@@ -1,0 +1,215 @@
+package kb;
+
+import ghidra.util.Msg;
+import kb.model.KbPage;
+import kb.model.KbReference;
+import kb.ui.MarkdownRenderer;
+import kb.ui.TagsPanel;
+
+import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
+import javax.swing.JComponent;
+import javax.swing.JEditorPane;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.event.HyperlinkEvent;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Color;
+import java.awt.Font;
+import java.text.DateFormat;
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
+import java.util.Date;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Has ownership of the right panel: breadcrumb, last-edited, tag chips, and the 
+ * view/edit card markdown viewer/editor. A clicked kb-link is parsed into a KbReference
+ * and handed to the Listener instead of being resolved directly.
+ */
+public class EditorController {
+
+    public interface Listener {
+        void onAddTag(String tag);
+
+        void onRemoveTag(String tag);
+
+        void onLinkActivated(KbReference ref);
+    }
+
+    private static final String VIEW_CARD = "view";
+    private static final String EDIT_CARD = "edit";
+    private static final DateFormat LAST_MODIFIED_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+
+    private final Listener listener;
+    private final MarkdownRenderer renderer = new MarkdownRenderer();
+
+    private JPanel component;
+    private JLabel breadcrumbLabel;
+    private JLabel lastModifiedLabel;
+    private TagsPanel tagsPanel;
+    private JEditorPane viewerPane;
+    private JTextArea editorArea;
+    private JPanel contentCardPanel;
+    private String currentCard = VIEW_CARD;
+
+    public EditorController(Listener listener) {
+        this.listener = listener;
+        build();
+    }
+
+    public JComponent getComponent() {
+        return component;
+    }
+
+    public void showPage(KbPage page, List<KbPage> allPages) {
+        breadcrumbLabel.setText(buildBreadcrumb(page, allPages));
+        lastModifiedLabel.setText(buildLastModifiedText(page));
+        tagsPanel.setTags(page.getTags());
+        viewerPane.setText(renderer.render(page.getMarkdownBody()));
+        viewerPane.setCaretPosition(0);
+        showCard(VIEW_CARD);
+    }
+
+    public void showEmptyState(String message) {
+        breadcrumbLabel.setText(" ");
+        lastModifiedLabel.setText(" ");
+        tagsPanel.setTags(List.of());
+        viewerPane.setText("<html><body style='font-family:sans-serif;color:#666;padding:12px;'>"
+                + message.replace("\n", "<br>") + "</body></html>");
+        showCard(VIEW_CARD);
+    }
+
+    public void enterEditMode(String markdownBody) {
+        editorArea.setText(markdownBody);
+        showCard(EDIT_CARD);
+    }
+
+    public String getEditedText() {
+        return editorArea.getText();
+    }
+
+    public boolean isEditing() {
+        return currentCard.equals(EDIT_CARD);
+    }
+
+    public void insertSnippetAtCursor(String snippet) {
+        editorArea.insert(snippet, editorArea.getCaretPosition());
+    }
+
+    private void showCard(String cardName) {
+        currentCard = cardName;
+        ((CardLayout) contentCardPanel.getLayout()).show(contentCardPanel, cardName);
+    }
+
+    private String buildLastModifiedText(KbPage page) {
+        String who = page.getLastModifiedBy() == null ? "unknown" : page.getLastModifiedBy();
+        if (page.getLastModifiedAt() <= 0) {
+            return "Last edited by " + who;
+        }
+        String when = LAST_MODIFIED_FORMAT.format(new Date(page.getLastModifiedAt()));
+        return "Last edited by " + who + " on " + when;
+    }
+
+    private String buildBreadcrumb(KbPage page, List<KbPage> allPages) {
+        StringBuilder sb = new StringBuilder();
+        Deque<String> chain = new ArrayDeque<>();
+        KbPage current = page;
+        Map<String, KbPage> byId = KbPage.indexById(allPages);
+        int guard = 0;
+        while (current != null && guard++ < 50) {
+            chain.push(current.getTitle());
+            current = current.isRoot() ? null : byId.get(current.getParentId());
+        }
+        sb.append("Knowledge Base");
+        for (String title : chain) {
+            sb.append("  ›  ").append(title);
+        }
+        return sb.toString();
+    }
+
+    private void onHyperlinkEvent(HyperlinkEvent e) {
+        if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED) {
+            return;
+        }
+        String desc = e.getDescription();
+        if (desc == null || !desc.startsWith("kb://")) {
+            return;
+        }
+        // kb://<type>/<target>
+        String rest = desc.substring("kb://".length());
+        int slash = rest.indexOf('/');
+        if (slash < 0) {
+            return;
+        }
+        String type = rest.substring(0, slash);
+        String target = java.net.URLDecoder.decode(rest.substring(slash + 1), java.nio.charset.StandardCharsets.UTF_8);
+
+        try {
+            KbReference.Type refType = KbReference.Type.valueOf(type.toUpperCase());
+            listener.onLinkActivated(new KbReference(refType, target, null));
+        } catch (IllegalArgumentException ex) {
+            Msg.showWarn(this, component, "Knowledge Base", "Unknown link type: " + type);
+        }
+    }
+
+    // ----------------------------------------------------------------
+    // UI construction
+    // ----------------------------------------------------------------
+
+    private void build() {
+        breadcrumbLabel = new JLabel(" ");
+        breadcrumbLabel.setBorder(BorderFactory.createEmptyBorder(4, 8, 0, 8));
+        breadcrumbLabel.setFont(breadcrumbLabel.getFont().deriveFont(Font.ITALIC));
+
+        lastModifiedLabel = new JLabel(" ");
+        lastModifiedLabel.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
+        lastModifiedLabel.setFont(lastModifiedLabel.getFont().deriveFont(Font.PLAIN, 11f));
+        lastModifiedLabel.setForeground(Color.GRAY);
+
+        tagsPanel = new TagsPanel(new TagsPanel.Listener() {
+            @Override
+            public void onAddTag(String tag) {
+                listener.onAddTag(tag);
+            }
+
+            @Override
+            public void onRemoveTag(String tag) {
+                listener.onRemoveTag(tag);
+            }
+        });
+        tagsPanel.setBorder(BorderFactory.createEmptyBorder(2, 6, 4, 6));
+
+        JPanel headerPanel = new JPanel();
+        headerPanel.setLayout(new BoxLayout(headerPanel, BoxLayout.Y_AXIS));
+        headerPanel.add(breadcrumbLabel);
+        headerPanel.add(lastModifiedLabel);
+        headerPanel.add(tagsPanel);
+
+        viewerPane = new JEditorPane();
+        viewerPane.setContentType("text/html");
+        viewerPane.setEditable(false);
+        viewerPane.addHyperlinkListener(this::onHyperlinkEvent);
+        JScrollPane viewerScroll = new JScrollPane(viewerPane);
+
+        editorArea = new JTextArea();
+        editorArea.setLineWrap(true);
+        editorArea.setWrapStyleWord(true);
+        editorArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        JScrollPane editorScroll = new JScrollPane(editorArea);
+
+        contentCardPanel = new JPanel(new CardLayout());
+        contentCardPanel.add(viewerScroll, VIEW_CARD);
+        contentCardPanel.add(editorScroll, EDIT_CARD);
+
+        component = new JPanel(new BorderLayout());
+        component.add(headerPanel, BorderLayout.NORTH);
+        component.add(contentCardPanel, BorderLayout.CENTER);
+        component.setBorder(BorderFactory.createTitledBorder("Page"));
+    }
+}

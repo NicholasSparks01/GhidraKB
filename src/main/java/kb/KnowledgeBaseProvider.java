@@ -1,0 +1,203 @@
+package kb;
+
+import docking.ActionContext;
+import docking.ComponentProvider;
+import docking.WindowPosition;
+import docking.action.DockingAction;
+import docking.action.ToolBarData;
+import ghidra.framework.plugintool.PluginTool;
+import ghidra.program.model.listing.Program;
+import ghidra.program.util.ProgramLocation;
+import ghidra.util.HelpLocation;
+import resources.Icons;
+import resources.ResourceManager;
+
+import javax.swing.JComponent;
+import javax.swing.JPanel;
+import javax.swing.JSplitPane;
+import java.awt.BorderLayout;
+
+/**
+ * Main docking panel for the Knowledge Base plugin.
+ *
+ * This class is intentionally thin -- it's the Ghidra glue (ComponentProvider
+ * lifecycle, toolbar action registration) and nothing else. All the actual
+ * behavior lives in:
+ *   PageController    orchestrates every action, wires everything together
+ *   PageService        persistence + page business logic (KbPageStore, transactions)
+ *   SyncService         sync orchestration (kb.sync.*, the file watcher, debouncing)
+ *   TreeController      the page tree + search/filter + drag-and-drop wiring
+ *   EditorController    the breadcrumb/byline/tags/viewer/editor panel
+ *
+ * See IMPROVEMENT.md for the rationale -- this used to be one 1000+ line
+ * class doing UI, persistence, sync, navigation, and tree operations at once.
+ */
+public class KnowledgeBaseProvider extends ComponentProvider {
+
+    private final PluginTool tool;
+    private Program program;
+
+    private JPanel mainPanel;
+    private TreeController treeController;
+    private EditorController editorController;
+    private PageController pageController;
+
+    public KnowledgeBaseProvider(PluginTool tool, Program program) {
+        super(tool, "Knowledge Base", "KB");
+        this.tool = tool;
+        this.program = program;
+
+        setIcon(Icons.INFO_ICON);
+        setHelpLocation(new HelpLocation("KnowledgeBasePlugin", "KnowledgeBase_Overview"));
+        setDefaultWindowPosition(WindowPosition.RIGHT);
+
+        initializeUI();
+        initializeActions();
+        loadKnowledgeBase();
+
+        setVisible(true);
+    }
+
+    // ----------------------------------------------------------------
+    // Program lifecycle (called from the plugin on program open/close/activate)
+    // ----------------------------------------------------------------
+
+    public void programOpened(Program newProgram) {
+        this.program = newProgram;
+        pageController.programOpened(newProgram);
+    }
+
+    public void programClosed() {
+        this.program = null;
+        pageController.programClosed();
+    }
+
+    /** Called externally (e.g. by the plugin's "Add link to current
+     *  location" action) to insert a kb-link for the program's current
+     *  cursor location into the page currently open in the editor. */
+    public void insertAddressReferenceAtCursor(ProgramLocation location) {
+        pageController.insertAddressReferenceAtCursor(location);
+    }
+
+    // ----------------------------------------------------------------
+    // Construction
+    // ----------------------------------------------------------------
+
+    private void initializeUI() {
+        mainPanel = new JPanel(new BorderLayout());
+
+        // PageController needs to exist before TreeController/EditorController
+        // can be given it as their selection-listener/callback, but it needs
+        // both of *them* to actually do anything -- broken by constructing
+        // it first (it does nothing until a user interacts with the UI,
+        // which can't happen before this method returns) and wiring the
+        // other two in once they exist.
+        pageController = new PageController(tool, mainPanel);
+        treeController = new TreeController(pageController, pageController, pageController);
+        editorController = new EditorController(pageController);
+        pageController.wire(treeController, editorController);
+
+        JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
+                treeController.getComponent(), editorController.getComponent());
+        splitPane.setDividerLocation(220);
+        splitPane.setResizeWeight(0.0);
+
+        mainPanel.add(splitPane, BorderLayout.CENTER);
+    }
+
+    private void initializeActions() {
+        DockingAction newPageAction = new DockingAction("New Page", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.createPage(null);
+            }
+        };
+        newPageAction.setToolBarData(new ToolBarData(Icons.ADD_ICON, null));
+        newPageAction.setDescription("Create a new top-level page");
+        newPageAction.setEnabled(true);
+        addLocalAction(newPageAction);
+
+        DockingAction newSubPageAction = new DockingAction("New Sub-Page", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.createSubPage();
+            }
+        };
+        newSubPageAction.setToolBarData(new ToolBarData(Icons.ADD_ICON, null));
+        newSubPageAction.setDescription("Create a sub-page under the selected page");
+        addLocalAction(newSubPageAction);
+
+        DockingAction editAction = new DockingAction("Edit Page", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.enterEditMode();
+            }
+        };
+        editAction.setToolBarData(
+                new ToolBarData(ResourceManager.loadImage("images/pencil16.png"), null));
+        editAction.setDescription("Edit the selected page's markdown");
+        addLocalAction(editAction);
+
+        DockingAction renameAction = new DockingAction("Rename Page", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.renamePage();
+            }
+        };
+        renameAction.setToolBarData(
+                new ToolBarData(ResourceManager.loadImage("images/textfield_rename.png"), null));
+        renameAction.setDescription("Rename the selected page");
+        addLocalAction(renameAction);
+
+        DockingAction saveAction = new DockingAction("Save Page", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.saveEdits();
+            }
+        };
+        saveAction.setToolBarData(new ToolBarData(Icons.SAVE_ICON, null));
+        saveAction.setDescription("Save changes to this page");
+        addLocalAction(saveAction);
+
+        DockingAction deleteAction = new DockingAction("Delete Page", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.deleteSelectedPage();
+            }
+        };
+        deleteAction.setToolBarData(new ToolBarData(Icons.DELETE_ICON, null));
+        deleteAction.setDescription("Delete the selected page");
+        addLocalAction(deleteAction);
+
+        DockingAction refreshAction = new DockingAction("Refresh", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.refresh();
+            }
+        };
+        refreshAction.setToolBarData(new ToolBarData(Icons.REFRESH_ICON, null));
+        refreshAction.setDescription("Reload pages from the program");
+        addLocalAction(refreshAction);
+
+        DockingAction syncFolderAction = new DockingAction("Sync Folder", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.configureSyncFolder();
+            }
+        };
+        syncFolderAction.setToolBarData(
+                new ToolBarData(ResourceManager.loadImage("images/sync_enabled.png"), null));
+        syncFolderAction.setDescription(
+                "Sync this Knowledge Base with a folder of markdown files (e.g. an Obsidian vault)");
+        addLocalAction(syncFolderAction);
+    }
+
+    private void loadKnowledgeBase() {
+        pageController.programOpened(program);
+    }
+
+    @Override
+    public JComponent getComponent() {
+        return mainPanel;
+    }
+}
