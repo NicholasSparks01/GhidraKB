@@ -1,3 +1,18 @@
+/*
+ * Copyright 2026 GhidraKB contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package kb.ui;
 
 import java.util.regex.Matcher;
@@ -32,10 +47,29 @@ public class MarkdownRenderer {
             Pattern.compile("\\[\\[(\\w+):([^|\\]]+)(?:\\|([^\\]]+))?]]");
 
     public String render(String markdown) {
-        if (markdown == null || markdown.isEmpty()) {
-            return "<i>(empty page -- click Edit to start writing)</i>";
-        }
+        return render(markdown, null);
+    }
 
+    /**
+     * Renders the page body, optionally appending a caller-supplied block of
+     * ready-made HTML (e.g. the "Linked from" backlinks section) inside the
+     * same styled container. The appended HTML is trusted -- callers build it
+     * themselves and are responsible for escaping any user text in it.
+     */
+    public String render(String markdown, String appendedHtml) {
+        String content;
+        if (markdown == null || markdown.isEmpty()) {
+            content = "<p class='empty-page'><i>(empty page -- click Edit to start writing)</i></p>";
+        } else {
+            content = renderBody(markdown);
+        }
+        if (appendedHtml != null && !appendedHtml.isEmpty()) {
+            content = content + appendedHtml;
+        }
+        return buildPage(content);
+    }
+
+    private String renderBody(String markdown) {
         StringBuilder html = new StringBuilder();
         String[] lines = markdown.split("\n", -1);
 
@@ -162,7 +196,7 @@ public class MarkdownRenderer {
         }
         closeParagraphIfOpen(html, inParagraph);
 
-        return buildPage(html.toString());
+        return html.toString();
     }
 
     private void closeParagraphIfOpen(StringBuilder html, boolean inParagraph) {
@@ -356,6 +390,22 @@ public class MarkdownRenderer {
     .empty-page {
         color: #9ca3af;
         font-style: italic;
+    }
+
+    /* Backlinks ("Linked from") */
+
+    .backlinks {
+        margin-top: 18px;
+        color: #9ca3af;
+        font-size: 11px;
+    }
+
+    .backlinks-title {
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        font-weight: 600;
+        color: #9ca3af;
+        margin-bottom: 6px;
     }
 
     </style>

@@ -1,10 +1,28 @@
+/*
+ * Copyright 2026 GhidraKB contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package kb.model;
 
 /**
- * A typed reference embedded in a KbPage that points at something
- * inside the live Ghidra Program: an address, a bookmark, a data type, or a
- * function/symbol. Rendered as a clickable "kb-link" in the page view, and
- * resolved back into a Ghidra navigation action by KbLinkResolver.
+ * A typed reference embedded in a KbPage. Most types point at something
+ * inside the live Ghidra Program (an address, a bookmark, a data type, or a
+ * function/symbol) and are resolved back into a Ghidra navigation action by
+ * KbLinkResolver. The {@code PAGE} type instead points at another Knowledge
+ * Base page and navigates the page tree (resolved via
+ * {@link kb.model.PageLinks}). Every type renders as a clickable "kb-link"
+ * in the page view.
  *
  * Markdown encoding (kept deliberately simple, similar in spirit to wiki
  * link syntax used by Confluence/XWiki macros):
@@ -14,6 +32,7 @@ package kb.model;
  *   [[datatype:/Category/Path/StructName|optional label]]
  *   [[function:FUN_00401000|optional label]]
  *   [[symbol:some_symbol_name|optional label]]
+ *   [[page:<page title or id>|optional label]]
  */
 public class KbReference {
 
@@ -22,7 +41,8 @@ public class KbReference {
         BOOKMARK,
         DATATYPE,
         FUNCTION,
-        SYMBOL
+        SYMBOL,
+        PAGE
     }
 
     private Type type;

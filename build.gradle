@@ -6,3 +6,32 @@ if (ghidraInstallDir == null || ghidraInstallDir.isEmpty()) {
 }
 
 apply from: new File(ghidraInstallDir, "support/buildExtension.gradle")
+
+// ---------------------------------------------------------------------------
+// Unit tests.
+//
+// Ghidra release distributions strip their test jars, so JUnit is pulled from
+// Maven Central for the test source set only. It never reaches the extension:
+// buildExtension bundles the *runtime* classpath into lib/, and testImplementation
+// is not part of that, so `gradlew buildExtension` produces the same zip whether
+// or not tests exist. Run the tests with `gradlew test`.
+//
+// These tests deliberately cover only the pure, Program-free logic (the byte
+// layout in kb.storage.KbPageCodec, frontmatter parsing in kb.sync.*, and the
+// markdown renderer) -- the parts where a subtle bug would silently corrupt or
+// drop a user's notes. Anything needing a live Program belongs in Ghidra's own
+// integration-test harness, which is out of scope for this lightweight suite.
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+
+test {
+    useJUnit()
+    testLogging {
+        events "passed", "skipped", "failed"
+    }
+}

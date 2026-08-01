@@ -1,3 +1,18 @@
+/*
+ * Copyright 2026 GhidraKB contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package kb;
 
 import ghidra.framework.plugintool.PluginTool;
@@ -6,6 +21,7 @@ import ghidra.program.util.ProgramLocation;
 import ghidra.util.Msg;
 import kb.model.KbPage;
 import kb.model.KbReference;
+import kb.model.PageLinks;
 import kb.storage.CurrentUser;
 import kb.storage.KbLinkResolver;
 import kb.sync.ExternalPage;
@@ -21,9 +37,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Orchestrates every userfacing aciton. TreeController and EditorController together
- * drives PageService and SyncService and owns the dialogs JOptionPane/JFileChooser.
- * 
+ * Orchestrates every user-facing action. Together with TreeController and
+ * EditorController, drives PageService and SyncService, and owns the
+ * JOptionPane/JFileChooser dialogs.
  */
 public class PageController implements TreeController.SelectionListener, KbPageTransferHandler.Callback,
         EditorController.Listener, MarkdownSyncEngine.ConflictResolver, TreeController.ContextMenuListener {
@@ -308,6 +324,16 @@ public class PageController implements TreeController.SelectionListener, KbPageT
 
     @Override
     public void onLinkActivated(KbReference ref) {
+        if (ref.getType() == KbReference.Type.PAGE) {
+            KbPage target = PageLinks.findByRef(allPages, ref.getTarget());
+            if (target == null) {
+                Msg.showInfo(this, dialogParent, "Knowledge Base",
+                        "No page matches this link: " + ref.getTarget());
+                return;
+            }
+            treeController.selectPage(target.getId());
+            return;
+        }
         if (program == null) {
             Msg.showWarn(this, dialogParent, "Knowledge Base", "No program is open to navigate in.");
             return;

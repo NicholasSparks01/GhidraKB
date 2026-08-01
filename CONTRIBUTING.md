@@ -1,0 +1,55 @@
+# Contributing to GhidraKB
+
+Thanks for your interest in improving GhidraKB! This is a small Ghidra
+extension, so the process is lightweight.
+
+## Building
+
+You need a local Ghidra install and a JDK matching the one Ghidra targets
+(Java 21 for Ghidra 12.1.x).
+
+```
+export GHIDRA_INSTALL_DIR=/path/to/ghidra_install
+./gradlew buildExtension
+```
+
+The extension `.zip` lands in `dist/`. Install it via Ghidra's
+**File → Install Extensions**, then enable **Knowledge Base Plugin** in the
+CodeBrowser's **File → Configure** list.
+
+## Running tests
+
+```
+./gradlew test
+```
+
+The suite deliberately covers only the pure, Ghidra-free logic -- the parts
+where a subtle bug would silently corrupt or drop a user's notes:
+
+- `kb.storage.KbPageCodec` -- the on-disk page wire format (round-trip,
+  legacy formats, control-char safety)
+- `kb.sync.MarkdownFrontmatter` -- parsing/rendering synced-file frontmatter
+- `kb.ui.MarkdownRenderer` -- markdown-to-HTML, including HTML escaping
+- `kb.model.PageLinks` -- cross-page link resolution and backlinks
+
+If you change any of these, please add or update a test. Logic that needs a
+live `Program` isn't covered here; test those changes by hand in Ghidra and
+describe what you did in the PR.
+
+## Coding conventions
+
+- Match the surrounding style: 4-space indent, and explain *why* in comments
+  rather than restating *what* the code does.
+- Keep the Ghidra-facing classes thin; put real logic in the
+  controllers/services/model so it stays testable.
+- New source files get the Apache 2.0 header (copy it from any existing
+  `.java` file).
+
+## Pull requests
+
+- Keep PRs focused on one change.
+- Make sure `./gradlew test` passes and `./gradlew buildExtension` succeeds.
+- Note which Ghidra version you built and tested against.
+
+By contributing, you agree that your contributions are licensed under the
+project's [Apache License 2.0](LICENSE).

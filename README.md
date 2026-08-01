@@ -10,9 +10,22 @@ Pages live inside the Program itself, so they travel through Ghidra's
 normal checkin/checkout flow along with everything else in a shared
 project -- there's no separate database to keep in sync with the binary.
 
-## Note
-GhidraKB is at a very early beta stage. Upgrading to a newer GhidraKB may corrupt the Project you are working on.
-Use at your own risk.
+## Status & compatibility
+
+GhidraKB is beta software. It's usable day-to-day, but until it reaches 1.0
+you should **keep backups of any Program you care about** before trying a new
+version -- the same advice Ghidra itself gives for any extension.
+
+Page data is stored in the Program's Options (see *Collaboration notes*
+below) in a forward/backward-compatible format: pages written by an older
+GhidraKB still load in a newer one, and vice versa. That's covered by unit
+tests (`./gradlew test`), so an upgrade is not *expected* to lose data -- but
+"beta" means verify on a copy first.
+
+**Ghidra version:** built and tested against **Ghidra 12.1.2 (PUBLIC)**.
+Ghidra extensions are version-locked to the Ghidra they're built against, so
+build from source against your own Ghidra install (below) if you're on a
+different release.
 
 ## Building It
 
@@ -71,10 +84,27 @@ Program, using `[[type:target|optional label]]` syntax:
 | `[[function:FUN_00401000\|label]]` | Jumps to that function (by name or address) |
 | `[[symbol:some_name\|label]]` | Jumps to that symbol |
 | `[[datatype:/Category/Path/StructName\|label]]` | Opens that data type in the Data Type Manager |
+| `[[page:Some Page Title\|label]]` | Jumps to another Knowledge Base page (see *Linking between pages* below) |
 
 The `\|label` part is optional; without it, the link displays as
 `type: target`. Clicking a kb-link in the rendered page view navigates
 Ghidra directly.
+
+## Linking between pages
+
+Pages can link to each other with the same `[[...]]` syntax, using the
+`page:` type:
+
+- `[[page:Some Page Title]]` links by title (case-insensitive).
+- `[[page:<page-id>]]` links by the page's stable id, which survives
+  renames -- handy if you expect to rename the target later.
+
+Clicking a page link selects that page in the tree instead of navigating
+the binary. Every page that links *to* the page you're viewing is listed in
+a **Linked from** section at the bottom of the rendered view, so you can walk
+the graph in both directions. Links to a page that's been deleted or renamed
+just do nothing when clicked (and quietly drop out of the other page's
+"Linked from" list) rather than erroring.
 
 The fastest way to add an address link: right-click anywhere in the
 Listing or Decompiler and choose **Knowledge Base -> Add Reference Here**.
@@ -165,3 +195,30 @@ check out, and merge along with everything else. A page that's edited
 differently by two people at once shows up as one normal Ghidra merge
 conflict (pick mine/theirs/original) -- editing two different pages never
 conflicts with each other, regardless of who touched what.
+
+## Development
+
+The code is organized as thin Ghidra glue over plain controllers/services:
+
+- `KnowledgeBasePlugin` / `KnowledgeBaseProvider` -- Ghidra plugin + docking panel
+- `PageController` / `TreeController` / `EditorController` -- UI orchestration
+- `PageService` / `SyncService` -- business logic
+- `kb.storage` -- persistence (`KbPageStore` + the pure `KbPageCodec` wire format)
+- `kb.sync` -- markdown-folder sync (`MarkdownSyncEngine`, frontmatter, watcher)
+- `kb.model` -- plain data (`KbPage`, `KbReference`, `PageLinks`)
+
+Run the unit tests (they cover the corruption-critical serialization and
+parsing, no Ghidra runtime needed) with:
+
+```
+export GHIDRA_INSTALL_DIR=/path/to/ghidra_install
+./gradlew test
+```
+
+CI (`.github/workflows/build-and-release.yml`) downloads the pinned Ghidra
+release, builds the extension, and attaches the `.zip` to any published
+GitHub Release. See [CONTRIBUTING.md](CONTRIBUTING.md) for more.
+
+## License
+
+Licensed under the Apache License 2.0 -- see [LICENSE](LICENSE).
