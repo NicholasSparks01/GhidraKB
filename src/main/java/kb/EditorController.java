@@ -35,6 +35,7 @@ import javax.swing.JTextArea;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
+import javax.swing.text.BadLocationException;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -43,6 +44,7 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.Rectangle2D;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
@@ -217,6 +219,54 @@ public class EditorController {
         editorArea.insert(prefix + suffix, pos);
         editorArea.setCaretPosition(pos + prefix.length());
         editorArea.requestFocusInWindow();
+    }
+
+    // ----------------------------------------------------------------
+    // Keyboard-shortcut entry points (Bold/Italic/Insert Reference) --
+    // called by PageController once it's confirmed the editor is open;
+    // see KnowledgeBaseProvider for the DockingAction/KeyBindingData that
+    // trigger these (Ctrl+B / Ctrl+I / Ctrl+K by default, user-rebindable
+    // via Ghidra's own Edit -> Tool Options -> Key Bindings).
+    // ----------------------------------------------------------------
+
+    public void toggleBoldAtSelection() {
+        wrapSelection("**", "**");
+    }
+
+    public void toggleItalicAtSelection() {
+        wrapSelection("*", "*");
+    }
+
+    /** Wraps the current selection in the given markers, or -- if nothing's
+     *  selected -- inserts an empty pair of them with the caret left in
+     *  the middle, ready to type. */
+    private void wrapSelection(String left, String right) {
+        int start = editorArea.getSelectionStart();
+        String selected = editorArea.getSelectedText();
+        if (selected == null || selected.isEmpty()) {
+            editorArea.insert(left + right, start);
+            editorArea.setCaretPosition(start + left.length());
+        } else {
+            editorArea.replaceSelection(left + selected + right);
+            editorArea.setCaretPosition(start + left.length() + selected.length() + right.length());
+        }
+        editorArea.requestFocusInWindow();
+    }
+
+    /** Shows the same "Insert Reference" menu the right-click handler
+     *  shows, anchored under the caret instead of a click point -- for the
+     *  keyboard-shortcut entry point, where there's no mouse position. */
+    public void showInsertReferenceMenuAtCaret() {
+        Rectangle2D caretShape;
+        try {
+            caretShape = editorArea.modelToView2D(editorArea.getCaretPosition());
+        } catch (BadLocationException e) {
+            return;
+        }
+        if (caretShape == null) {
+            return;
+        }
+        insertReferenceMenu.show(editorArea, (int) caretShape.getX(), (int) (caretShape.getY() + caretShape.getHeight()));
     }
 
     private void showCard(String cardName) {

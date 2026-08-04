@@ -202,6 +202,40 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         editorController.enterEditMode(selected.getMarkdownBody());
     }
 
+    // ----------------------------------------------------------------
+    // Keyboard shortcuts (Bold/Italic/Insert Reference) -- default
+    // keybindings are registered in KnowledgeBaseProvider and are
+    // user-rebindable via Ghidra's own Edit -> Tool Options -> Key
+    // Bindings, so there's nothing to configure here.
+    // ----------------------------------------------------------------
+
+    public void toggleBold() {
+        ensureEditingThenRun(editorController::toggleBoldAtSelection);
+    }
+
+    public void toggleItalic() {
+        ensureEditingThenRun(editorController::toggleItalicAtSelection);
+    }
+
+    public void showInsertReferenceMenu() {
+        ensureEditingThenRun(editorController::showInsertReferenceMenuAtCaret);
+    }
+
+    /** Shared guard for the shortcut actions above: a page has to be
+     *  selected, and if the viewer is showing (not already mid-edit) this
+     *  switches into edit mode first -- mirrors how the "Add Knowledge
+     *  Base Reference Here" Listing/Decompiler action already behaves. */
+    private void ensureEditingThenRun(Runnable textOp) {
+        if (treeController.getSelectedPage() == null) {
+            Msg.showInfo(this, dialogParent, "Knowledge Base", "Select a page first.");
+            return;
+        }
+        if (!editorController.isEditing()) {
+            enterEditMode();
+        }
+        textOp.run();
+    }
+
     public void deleteSelectedPage() {
         KbPage selected = treeController.getSelectedPage();
         if (selected == null || program == null) {

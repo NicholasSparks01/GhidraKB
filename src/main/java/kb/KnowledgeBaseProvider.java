@@ -17,8 +17,10 @@ package kb;
 
 import docking.ActionContext;
 import docking.ComponentProvider;
+import docking.DockingUtils;
 import docking.WindowPosition;
 import docking.action.DockingAction;
+import docking.action.KeyBindingData;
 import docking.action.ToolBarData;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
@@ -31,6 +33,8 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import java.awt.BorderLayout;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 
 /**
  * Main docking panel for the Knowledge Base plugin.
@@ -130,6 +134,8 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         newPageAction.setToolBarData(new ToolBarData(Icons.ADD_ICON, null));
         newPageAction.setDescription("Create a new top-level page");
         newPageAction.setEnabled(true);
+        newPageAction.setKeyBindingData(new KeyBindingData(
+                KeyEvent.VK_N, DockingUtils.CONTROL_KEY_MODIFIER_MASK | InputEvent.SHIFT_DOWN_MASK));
         addLocalAction(newPageAction);
 
         DockingAction newSubPageAction = new DockingAction("New Sub-Page", getOwner()) {
@@ -184,6 +190,42 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         syncFolderAction.setDescription(
                 "Sync this Knowledge Base with a folder of markdown files (e.g. an Obsidian vault)");
         addLocalAction(syncFolderAction);
+
+        // Keyboard-only editing shortcuts -- no toolbar/menu presence, just
+        // a default keybinding. Like every other local action here, the
+        // binding is user-rebindable via Ghidra's own Edit -> Tool Options
+        // -> Key Bindings screen (search "Knowledge Base").
+        DockingAction boldAction = new DockingAction("Bold", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.toggleBold();
+            }
+        };
+        boldAction.setDescription("Wrap the selection in the editor with **bold**");
+        boldAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_B, DockingUtils.CONTROL_KEY_MODIFIER_MASK));
+        addLocalAction(boldAction);
+
+        DockingAction italicAction = new DockingAction("Italic", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.toggleItalic();
+            }
+        };
+        italicAction.setDescription("Wrap the selection in the editor with *italics*");
+        italicAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_I, DockingUtils.CONTROL_KEY_MODIFIER_MASK));
+        addLocalAction(italicAction);
+
+        DockingAction insertReferenceAction = new DockingAction("Insert Reference", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.showInsertReferenceMenu();
+            }
+        };
+        insertReferenceAction.setDescription(
+                "Open the Insert Reference menu (address/function/bookmark/symbol/data type/page) at the cursor");
+        insertReferenceAction.setKeyBindingData(
+                new KeyBindingData(KeyEvent.VK_K, DockingUtils.CONTROL_KEY_MODIFIER_MASK));
+        addLocalAction(insertReferenceAction);
     }
 
     private void loadKnowledgeBase() {
