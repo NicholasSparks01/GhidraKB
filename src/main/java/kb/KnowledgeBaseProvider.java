@@ -142,17 +142,6 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         newSubPageAction.setDescription("Create a sub-page under the selected page");
         addLocalAction(newSubPageAction);
 
-        DockingAction editAction = new DockingAction("Edit Page", getOwner()) {
-            @Override
-            public void actionPerformed(ActionContext context) {
-                pageController.enterEditMode();
-            }
-        };
-        editAction.setToolBarData(
-                new ToolBarData(ResourceManager.loadImage("images/pencil16.png"), null));
-        editAction.setDescription("Edit the selected page's markdown");
-        addLocalAction(editAction);
-
         DockingAction renameAction = new DockingAction("Rename Page", getOwner()) {
             @Override
             public void actionPerformed(ActionContext context) {
@@ -163,16 +152,6 @@ public class KnowledgeBaseProvider extends ComponentProvider {
                 new ToolBarData(ResourceManager.loadImage("images/textfield_rename.png"), null));
         renameAction.setDescription("Rename the selected page");
         addLocalAction(renameAction);
-
-        DockingAction saveAction = new DockingAction("Save Page", getOwner()) {
-            @Override
-            public void actionPerformed(ActionContext context) {
-                pageController.saveEdits();
-            }
-        };
-        saveAction.setToolBarData(new ToolBarData(Icons.SAVE_ICON, null));
-        saveAction.setDescription("Save changes to this page");
-        addLocalAction(saveAction);
 
         DockingAction deleteAction = new DockingAction("Delete Page", getOwner()) {
             @Override

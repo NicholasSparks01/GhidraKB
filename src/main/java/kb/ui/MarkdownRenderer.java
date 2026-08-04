@@ -59,7 +59,7 @@ public class MarkdownRenderer {
     public String render(String markdown, String appendedHtml) {
         String content;
         if (markdown == null || markdown.isEmpty()) {
-            content = "<p class='empty-page'><i>(empty page -- click Edit to start writing)</i></p>";
+            content = "<p class='empty-page'><i>(empty page -- double-click to start writing)</i></p>";
         } else {
             content = renderBody(markdown);
         }

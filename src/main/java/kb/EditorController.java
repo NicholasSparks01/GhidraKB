@@ -27,14 +27,22 @@ import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
@@ -58,6 +66,17 @@ public class EditorController {
         void onRemoveTag(String tag);
 
         void onLinkActivated(KbReference ref);
+
+        /** Double-clicked the rendered view -- switch to editing this page. */
+        void onEditRequested();
+
+        /** The edit box lost focus for real (not a transient popup) --
+         *  commit and switch back to the rendered view. */
+        void onEditorFocusLost();
+
+        /** Fired on every keystroke in the edit box with the box's current
+         *  full text, for debounced autosave. */
+        void onContentChanged(String newMarkdown);
     }
 
     private static final String VIEW_CARD = "view";
@@ -73,6 +92,7 @@ public class EditorController {
     private TagsPanel tagsPanel;
     private JEditorPane viewerPane;
     private JTextArea editorArea;
+    private JPopupMenu insertReferenceMenu;
     private JPanel contentCardPanel;
     private String currentCard = VIEW_CARD;
 
@@ -147,6 +167,56 @@ public class EditorController {
 
     public void insertSnippetAtCursor(String snippet) {
         editorArea.insert(snippet, editorArea.getCaretPosition());
+    }
+
+    // ----------------------------------------------------------------
+    // Right-click "Insert Reference" menu
+    // ----------------------------------------------------------------
+
+    /** Builds the flat right-click menu offering a bare kb-link template
+     *  for each KbReference.Type -- e.g. picking "Function" drops in
+     *  "[[function:]]" with the caret left between the colon and the
+     *  closing brackets, ready for the user to type the target by hand. */
+    private void buildInsertReferenceMenu() {
+        insertReferenceMenu = new JPopupMenu();
+        for (KbReference.Type type : KbReference.Type.values()) {
+            JMenuItem item = new JMenuItem("Insert " + referenceTypeLabel(type) + " Reference");
+            item.addActionListener(e -> insertReferenceTemplate(type));
+            insertReferenceMenu.add(item);
+        }
+    }
+
+    private static String referenceTypeLabel(KbReference.Type type) {
+        if (type == KbReference.Type.DATATYPE) {
+            return "Data Type";
+        }
+        String name = type.name();
+        return name.charAt(0) + name.substring(1).toLowerCase();
+    }
+
+    /** Right-clicking in the editor first moves the caret to the click
+     *  point (so the template lands where the user clicked, not wherever
+     *  it last happened to be), then shows the menu. */
+    private void maybeShowInsertReferenceMenu(MouseEvent e) {
+        if (!e.isPopupTrigger()) {
+            return;
+        }
+        int pos = editorArea.viewToModel2D(e.getPoint());
+        if (pos >= 0) {
+            editorArea.setCaretPosition(pos);
+        }
+        insertReferenceMenu.show(editorArea, e.getX(), e.getY());
+    }
+
+    /** Inserts a bare "[[type:]]" template at the caret and leaves the
+     *  caret positioned between the colon and the closing brackets. */
+    private void insertReferenceTemplate(KbReference.Type type) {
+        String prefix = "[[" + type.name().toLowerCase() + ":";
+        String suffix = "]]";
+        int pos = editorArea.getCaretPosition();
+        editorArea.insert(prefix + suffix, pos);
+        editorArea.setCaretPosition(pos + prefix.length());
+        editorArea.requestFocusInWindow();
     }
 
     private void showCard(String cardName) {
@@ -242,12 +312,59 @@ public class EditorController {
         viewerPane.setContentType("text/html");
         viewerPane.setEditable(false);
         viewerPane.addHyperlinkListener(this::onHyperlinkEvent);
+        viewerPane.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    listener.onEditRequested();
+                }
+            }
+        });
         JScrollPane viewerScroll = new JScrollPane(viewerPane);
 
         editorArea = new JTextArea();
         editorArea.setLineWrap(true);
         editorArea.setWrapStyleWord(true);
         editorArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        buildInsertReferenceMenu();
+        editorArea.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                maybeShowInsertReferenceMenu(e);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                maybeShowInsertReferenceMenu(e);
+            }
+        });
+        // isTemporary() filters out focus passing to the right-click "Insert
+        // Reference" popup menu -- only a real "clicked elsewhere" should
+        // commit and switch back to the rendered view.
+        editorArea.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                if (!e.isTemporary()) {
+                    listener.onEditorFocusLost();
+                }
+            }
+        });
+        editorArea.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                listener.onContentChanged(editorArea.getText());
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                listener.onContentChanged(editorArea.getText());
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                listener.onContentChanged(editorArea.getText());
+            }
+        });
         JScrollPane editorScroll = new JScrollPane(editorArea);
 
         contentCardPanel = new JPanel(new CardLayout());

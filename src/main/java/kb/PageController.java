@@ -31,6 +31,7 @@ import kb.ui.KbPageTransferHandler;
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import java.awt.Component;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -44,6 +45,12 @@ import java.util.List;
 public class PageController implements TreeController.SelectionListener, KbPageTransferHandler.Callback,
         EditorController.Listener, MarkdownSyncEngine.ConflictResolver, TreeController.ContextMenuListener {
 
+    /** How long to wait after the last keystroke before autosaving the body
+     *  to the Program -- long enough to not fire mid-word on every
+     *  keystroke, short enough that a crash or panel close loses at most a
+     *  fraction of a second of typing. */
+    private static final int AUTOSAVE_DELAY_MS = 700;
+
     private final PluginTool tool;
     private final Component dialogParent;
     // Not final: TreeController/EditorController NEED this controller as
@@ -56,6 +63,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     private Program program;
     private SyncService syncService;
     private List<KbPage> allPages = List.of();
+
+    // Debounced autosave for the page currently open in the editor -- see
+    // onContentChanged/persistNow/onEditorFocusLost below.
+    private Timer autosaveTimer;
+    private boolean dirty;
 
     public PageController(PluginTool tool, Component dialogParent) {
         this.tool = tool;
@@ -186,18 +198,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (selected == null) {
             return;
         }
+        dirty = false;
         editorController.enterEditMode(selected.getMarkdownBody());
-    }
-
-    public void saveEdits() {
-        KbPage selected = treeController.getSelectedPage();
-        if (selected == null || program == null) {
-            return;
-        }
-        new PageService(program).saveBody(selected, editorController.getEditedText(), CurrentUser.get());
-
-        refresh();
-        treeController.selectPage(selected.getId());
     }
 
     public void deleteSelectedPage() {
@@ -339,6 +341,47 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             return;
         }
         new KbLinkResolver(tool, program).resolve(ref);
+    }
+
+    @Override
+    public void onEditRequested() {
+        enterEditMode();
+    }
+
+    @Override
+    public void onContentChanged(String newMarkdown) {
+        if (treeController.getSelectedPage() == null || program == null) {
+            return;
+        }
+        dirty = true;
+        if (autosaveTimer == null) {
+            autosaveTimer = new Timer(AUTOSAVE_DELAY_MS, e -> persistNow());
+            autosaveTimer.setRepeats(false);
+        }
+        autosaveTimer.restart();
+    }
+
+    /** Persists whatever's currently in the edit box straight to the
+     *  Program, without the tree rebuild / sync-folder push / re-render
+     *  that a full refresh() does -- so continuous typing stays smooth.
+     *  Those heavier steps happen once, in onEditorFocusLost, when the
+     *  user actually stops editing this page. */
+    private void persistNow() {
+        KbPage selected = treeController.getSelectedPage();
+        if (!dirty || selected == null || program == null) {
+            return;
+        }
+        new PageService(program).saveBody(selected, editorController.getEditedText(), CurrentUser.get());
+        dirty = false;
+    }
+
+    @Override
+    public void onEditorFocusLost() {
+        if (autosaveTimer != null) {
+            autosaveTimer.stop();
+        }
+        persistNow();
+        refresh();
     }
 
     // ----------------------------------------------------------------
