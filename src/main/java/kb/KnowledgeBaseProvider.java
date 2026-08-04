@@ -33,7 +33,6 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import java.awt.BorderLayout;
-import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 
 /**
@@ -125,19 +124,6 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     }
 
     private void initializeActions() {
-        DockingAction newPageAction = new DockingAction("New Page", getOwner()) {
-            @Override
-            public void actionPerformed(ActionContext context) {
-                pageController.createPage(null);
-            }
-        };
-        newPageAction.setToolBarData(new ToolBarData(Icons.ADD_ICON, null));
-        newPageAction.setDescription("Create a new top-level page");
-        newPageAction.setEnabled(true);
-        newPageAction.setKeyBindingData(new KeyBindingData(
-                KeyEvent.VK_N, DockingUtils.CONTROL_KEY_MODIFIER_MASK | InputEvent.SHIFT_DOWN_MASK));
-        addLocalAction(newPageAction);
-
         DockingAction newSubPageAction = new DockingAction("New Sub-Page", getOwner()) {
             @Override
             public void actionPerformed(ActionContext context) {

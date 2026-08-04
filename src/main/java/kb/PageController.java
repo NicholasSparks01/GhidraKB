@@ -126,7 +126,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
 
         if (allPages.isEmpty()) {
             editorController.showEmptyState(
-                    "This Knowledge Base is empty.\n\nClick \"New Page\" in the toolbar to create the first page.");
+                    "This Knowledge Base is empty.\n\nRight-click in the tree above and choose "
+                            + "\"Create New Note\" to create the first page.");
         } else if (previouslySelectedId == null) {
             editorController.showEmptyState("Select a page on the left, or create a new one.");
         } else if (allPages.stream().anyMatch(p -> p.getId().equals(previouslySelectedId))) {
