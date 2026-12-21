@@ -25,8 +25,10 @@ import kb.storage.Transactions;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Persistence and page-management business logic. 
@@ -48,7 +50,13 @@ public class PageService {
     }
 
     public KbPage createPage(String title, String parentId, String author) {
+        return createPage(title, parentId, author, "");
+    }
+
+    /** Creates a page with a starting body (e.g. from a template). */
+    public KbPage createPage(String title, String parentId, String author, String markdownBody) {
         KbPage page = new KbPage(title, parentId, author);
+        page.setMarkdownBody(markdownBody);
         Transactions.run(program, "Create Knowledge Base page", () -> store.save(page));
         return page;
     }
@@ -140,6 +148,37 @@ public class PageService {
 
     public void delete(KbPage page) {
         Transactions.run(program, "Delete Knowledge Base page", () -> store.delete(page.getId()));
+    }
+
+    /** A page and every page under it, deepest first (children before
+     *  their parent). Safe against parent cycles. */
+    public static List<KbPage> subtree(KbPage root, List<KbPage> allPages) {
+        List<KbPage> result = new ArrayList<>();
+        collectSubtree(root, allPages, new HashSet<>(), result);
+        return result;
+    }
+
+    private static void collectSubtree(KbPage page, List<KbPage> allPages, Set<String> seen,
+            List<KbPage> out) {
+        if (!seen.add(page.getId())) {
+            return;
+        }
+        for (KbPage p : allPages) {
+            if (page.getId().equals(p.getParentId())) {
+                collectSubtree(p, allPages, seen, out);
+            }
+        }
+        out.add(page);
+    }
+
+    /** Deletes these pages in one transaction (one undo step). */
+    public void deleteAll(List<KbPage> pages) {
+        String name = pages.size() == 1 ? "Delete Knowledge Base page" : "Delete Knowledge Base pages";
+        Transactions.run(program, name, () -> {
+            for (KbPage p : pages) {
+                store.delete(p.getId());
+            }
+        });
     }
 
     // Would parenting dragged under targetParentOrNull create a cycle?

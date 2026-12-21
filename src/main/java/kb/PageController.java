@@ -42,6 +42,10 @@ import kb.ui.KbPageTransferHandler;
 import kb.ui.MentionsPanel;
 import kb.ui.StatusBar;
 import kb.model.TaskLists;
+import kb.model.PageTemplates;
+import kb.ui.NewPageDialog;
+import ghidra.program.model.listing.Function;
+import java.time.LocalDate;
 
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
@@ -307,19 +311,36 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             Msg.showWarn(this, dialogParent, "Knowledge Base", "Open a program first.");
             return;
         }
-        String title = JOptionPane.showInputDialog(dialogParent, "Page title:", "New Page",
-                JOptionPane.PLAIN_MESSAGE);
-        if (title == null || title.trim().isEmpty()) {
+        KbPage parent = parentId == null ? null : findPage(parentId);
+        NewPageDialog.Choice choice = NewPageDialog.show(dialogParent,
+                parent == null ? null : parent.getTitle(), templateContext());
+        if (choice == null) {
             return;
         }
 
-        KbPage page = new PageService(program).createPage(title.trim(), parentId, CurrentUser.get());
+        String body = choice.template().render(templateContext());
+        KbPage page = new PageService(program).createPage(choice.title(), parentId, CurrentUser.get(), body);
 
         refresh();
         // Reveal, not just select: an active search or reference-type
         // filter would otherwise hide the page that was just created.
         treeController.revealPage(page.getId());
         enterEditMode();
+    }
+
+    /** What a template can fill in: the function at the cursor and its
+     *  address (if the cursor is in this program), and today's date. */
+    private PageTemplates.Context templateContext() {
+        String functionName = null;
+        String address = null;
+        if (program != null && cursorAddress != null) {
+            address = cursorAddress.toString();
+            Function f = program.getFunctionManager().getFunctionContaining(cursorAddress);
+            if (f != null) {
+                functionName = f.getName(true);
+            }
+        }
+        return new PageTemplates.Context(functionName, address, LocalDate.now());
     }
 
     public void createSubPage() {
@@ -416,20 +437,23 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             return;
         }
         PageService pageService = new PageService(program);
-        if (pageService.hasChildren(allPages, selected.getId())) {
-            Msg.showWarn(this, dialogParent, "Knowledge Base",
-                    "This page has sub-pages. Move or delete them first.");
-            return;
-        }
+        List<KbPage> doomed = PageService.subtree(selected, allPages);
+        int under = doomed.size() - 1;
+        String message = under == 0
+                ? "Delete \u201c" + selected.getTitle() + "\u201d?"
+                : "Delete \u201c" + selected.getTitle() + "\u201d and the " + under
+                        + (under == 1 ? " page" : " pages") + " under it?";
         int confirm = JOptionPane.showConfirmDialog(dialogParent,
-                "Delete \"" + selected.getTitle() + "\"? This cannot be undone within the panel"
-                        + " (though Ghidra's program Undo may still recover it).",
-                "Confirm Delete", JOptionPane.YES_NO_OPTION);
-        if (confirm != JOptionPane.YES_OPTION) {
+                message + "\n\nEdit \u2192 Undo in the CodeBrowser brings "
+                        + (under == 0 ? "it" : "them") + " back.",
+                under == 0 ? "Delete Page" : "Delete " + doomed.size() + " Pages",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (confirm != JOptionPane.OK_OPTION) {
             return;
         }
 
-        if (selected.getId().equals(editorController.getEditingPageId())) {
+        String editingId = editorController.getEditingPageId();
+        if (editingId != null && doomed.stream().anyMatch(p -> p.getId().equals(editingId))) {
             // Being deleted anyway: drop the pending autosave rather than
             // writing it to a page that's about to disappear.
             stopAutosave();
@@ -437,9 +461,12 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             editorController.exitEditMode();
         }
         if (syncService != null) {
-            syncService.notifyPageDeleted(selected);
+            // Children first, so each emptied sub-folder can go with them.
+            for (KbPage p : doomed) {
+                syncService.notifyPageDeleted(p);
+            }
         }
-        pageService.delete(selected);
+        pageService.deleteAll(doomed);
 
         treeController.clearSelection();
         refresh();

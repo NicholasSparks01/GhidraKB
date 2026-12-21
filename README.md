@@ -54,10 +54,16 @@ status bar showing the page count and sync folder.
 - Pages form a tree. **New Page** in the toolbar adds a top-level page and
   **New Sub-Page** a child of the selected one; right-clicking a page (or
   empty space) and choosing **Create New Note** does the same.
+- A new page can start from a template: **Function analysis**, **Data
+  structure**, **Vulnerability finding** or **Investigation log**. Links
+  to the function (and address) at the Listing/Decompiler cursor are
+  filled in, and Function analysis suggests the function's name as the
+  title. The last template used is remembered.
 - Drag a page onto another to nest it, or drop it between siblings to
   reorder.
-- **Rename** and **Delete** act on the selected page (a page with
-  sub-pages has to be emptied first).
+- **Rename** and **Delete** act on the selected page. Deleting a page
+  with sub-pages deletes them too, after a confirmation saying how many;
+  one **Edit -> Undo** in the CodeBrowser brings them all back.
 - Every page shows its place in the tree, its title, and who last edited
   it and when.
 
