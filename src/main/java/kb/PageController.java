@@ -89,6 +89,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     }
 
     public void programClosed() {
+        // Normally already flushed by canCloseProgram(); switching between
+        // open programs deactivates this one without that call, though.
+        closeEditor();
         if (syncService != null) {
             syncService.stopWatching();
         }
@@ -199,8 +202,12 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (selected == null) {
             return;
         }
+        if (selected.getId().equals(editorController.getEditingPageId())) {
+            return; // already open -- never reset what's been typed
+        }
+        closeEditor();
         dirty = false;
-        editorController.enterEditMode(selected.getMarkdownBody());
+        editorController.enterEditMode(selected);
     }
 
     // ----------------------------------------------------------------
@@ -256,6 +263,13 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             return;
         }
 
+        if (selected.getId().equals(editorController.getEditingPageId())) {
+            // Being deleted anyway: drop the pending autosave rather than
+            // writing it to a page that's about to disappear.
+            stopAutosave();
+            dirty = false;
+            editorController.exitEditMode();
+        }
         if (syncService != null) {
             syncService.notifyPageDeleted(selected);
         }
@@ -280,9 +294,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             return;
         }
         String snippet = "[[address:" + location.getAddress() + "]]";
-        if (!editorController.isEditing()) {
-            editorController.enterEditMode(selected.getMarkdownBody());
-        }
+        // No-op if this page is already open in the editor.
+        enterEditMode();
         editorController.insertSnippetAtCursor(snippet);
     }
 
@@ -292,6 +305,21 @@ public class PageController implements TreeController.SelectionListener, KbPageT
 
     @Override
     public void onPageSelected(KbPage page) {
+        String editingId = editorController.getEditingPageId();
+        if (editingId != null && !editingId.equals(page.getId())) {
+            // Switching pages mid-edit. The tree selection has already moved
+            // (the editor's focus-lost event arrives after this), so the
+            // editor must be flushed *now*, to the page it was opened on --
+            // otherwise the pending autosave would land on this new page.
+            if (closeEditor()) {
+                // Deferred: don't rebuild the tree from inside its own
+                // selection event. Picks up the saved page in the tree,
+                // backlinks and sync folder.
+                SwingUtilities.invokeLater(this::refresh);
+            }
+        }
+        // Keeps the editor open if this is the page being edited (e.g. the
+        // re-select every refresh() does).
         editorController.showPage(page, allPages);
     }
 
@@ -385,7 +413,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
 
     @Override
     public void onContentChanged(String newMarkdown) {
-        if (treeController.getSelectedPage() == null || program == null) {
+        if (!editorController.isEditing() || program == null) {
             return;
         }
         dirty = true;
@@ -401,21 +429,82 @@ public class PageController implements TreeController.SelectionListener, KbPageT
      *  that a full refresh() does -- so continuous typing stays smooth.
      *  Those heavier steps happen once, in onEditorFocusLost, when the
      *  user actually stops editing this page. */
-    private void persistNow() {
-        KbPage selected = treeController.getSelectedPage();
-        if (!dirty || selected == null || program == null) {
-            return;
+    private boolean persistNow() {
+        if (!dirty || program == null) {
+            return false;
         }
-        new PageService(program).saveBody(selected, editorController.getEditedText(), CurrentUser.get());
+        // Always the page the editor was opened on, never the current tree
+        // selection -- the two differ for a moment whenever the user clicks
+        // another page while an autosave is pending.
+        KbPage page = findPage(editorController.getEditingPageId());
+        if (page == null) {
+            return false;
+        }
         dirty = false;
+        String text = editorController.getEditedText();
+        if (text.equals(page.getMarkdownBody())) {
+            return false; // e.g. typed and then undid it -- nothing to stamp
+        }
+        new PageService(program).saveBody(page, text, CurrentUser.get());
+        return true;
+    }
+
+    /** Flushes any pending autosave to the page being edited, then closes
+     *  the editor. Returns true if something was written. Safe to call when
+     *  nothing is being edited. */
+    private boolean closeEditor() {
+        if (!editorController.isEditing()) {
+            return false;
+        }
+        stopAutosave();
+        boolean saved = false;
+        try {
+            saved = persistNow();
+        } catch (RuntimeException e) {
+            Msg.showError(this, dialogParent, "Knowledge Base",
+                    "Could not save the page you were editing.", e);
+        }
+        editorController.exitEditMode();
+        return saved;
+    }
+
+    private void stopAutosave() {
+        if (autosaveTimer != null) {
+            autosaveTimer.stop();
+        }
+    }
+
+    /** Called (via the plugin) before Ghidra closes a program -- and before
+     *  it asks whether to save it -- so the last fraction of a second of
+     *  typing, still waiting on the autosave timer, is part of that save. */
+    public boolean canCloseProgram(Program closing) {
+        if (closing != null && closing == program) {
+            closeEditor();
+        }
+        return true;
+    }
+
+    private KbPage findPage(String id) {
+        if (id == null) {
+            return null;
+        }
+        for (KbPage p : allPages) {
+            if (id.equals(p.getId())) {
+                return p;
+            }
+        }
+        return null;
     }
 
     @Override
     public void onEditorFocusLost() {
-        if (autosaveTimer != null) {
-            autosaveTimer.stop();
+        // Leaving the editor commits and returns to the rendered view.
+        // (When the focus left because another page was clicked,
+        // onPageSelected has already closed the editor and this does nothing.)
+        if (!editorController.isEditing()) {
+            return;
         }
-        persistNow();
+        closeEditor();
         refresh();
     }
 

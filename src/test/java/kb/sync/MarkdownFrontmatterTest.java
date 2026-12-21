@@ -140,4 +140,83 @@ public class MarkdownFrontmatterTest {
         assertNull(fm.id);
         assertEquals("", fm.body);
     }
+
+    // ---- Unknown (user/Obsidian) frontmatter must survive a rewrite ----
+
+    @Test
+    public void unknownKeysArePreservedVerbatimThroughRender() {
+        String content = "---\n"
+                + "id: abc\n"
+                + "aliases:\n"
+                + "  - Parser\n"
+                + "  - \"Main loop\"\n"
+                + "tags: [a]\n"
+                + "status: in progress\n"
+                + "cssclasses: [wide]\n"
+                + "author:\n"
+                + "  name: bob\n"
+                + "  team: re\n"
+                + "# a comment line\n"
+                + "---\n"
+                + "body";
+
+        MarkdownFrontmatter fm = MarkdownFrontmatter.parse(content);
+        assertEquals("abc", fm.id);
+        assertEquals(Arrays.asList("a"), fm.tags);
+        assertEquals(Arrays.asList(
+                "aliases:", "  - Parser", "  - \"Main loop\"",
+                "status: in progress",
+                "cssclasses: [wide]",
+                "author:", "  name: bob", "  team: re",
+                "# a comment line"), fm.extraLines);
+
+        // Simulates a push: Ghidra changes its own fields and re-renders.
+        fm.tags = Arrays.asList("a", "b");
+        MarkdownFrontmatter reparsed = MarkdownFrontmatter.parse(fm.render());
+        assertEquals(fm.extraLines, reparsed.extraLines);
+        assertEquals(Arrays.asList("a", "b"), reparsed.tags);
+        assertEquals("body", reparsed.body);
+    }
+
+    @Test
+    public void blockScalarWithBlankLineStaysTogether() {
+        String content = "---\n"
+                + "id: x\n"
+                + "summary: |\n"
+                + "  first paragraph\n"
+                + "\n"
+                + "  second paragraph\n"
+                + "modified: 2026-01-01T00:00:00Z\n"
+                + "---\n";
+        MarkdownFrontmatter fm = MarkdownFrontmatter.parse(content);
+        assertEquals(Arrays.asList("summary: |", "  first paragraph", "", "  second paragraph"),
+                fm.extraLines);
+        assertEquals("2026-01-01T00:00:00Z", fm.modified);
+    }
+
+    @Test
+    public void blockTagListIsNotTreatedAsExtra() {
+        String content = "---\nid: x\ntags:\n  - one\n  - two\nother: 1\n---\n";
+        MarkdownFrontmatter fm = MarkdownFrontmatter.parse(content);
+        assertEquals(Arrays.asList("one", "two"), fm.tags);
+        assertEquals(Arrays.asList("other: 1"), fm.extraLines);
+    }
+
+    @Test
+    public void crlfFilesParseWithoutStrayCarriageReturns() {
+        String content = "---\r\nid: x\r\naliases: [p]\r\ntags: [t]\r\n---\r\nbody";
+        MarkdownFrontmatter fm = MarkdownFrontmatter.parse(content);
+        assertEquals("x", fm.id);
+        assertEquals(Arrays.asList("t"), fm.tags);
+        assertEquals(Arrays.asList("aliases: [p]"), fm.extraLines);
+    }
+
+    @Test
+    public void ownFrontmatterHasNoExtras() {
+        MarkdownFrontmatter fm = new MarkdownFrontmatter();
+        fm.id = "id-1";
+        fm.tags = Arrays.asList("a");
+        fm.modifiedBy = "alice";
+        assertTrue(MarkdownFrontmatter.parse(fm.render()).extraLines.isEmpty());
+    }
 }

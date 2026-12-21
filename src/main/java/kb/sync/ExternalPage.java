@@ -37,9 +37,11 @@ public class ExternalPage {
     private final String modifiedBy;
     private final Path file;
     private final long mtime;
+    private final List<String> extraFrontmatter;
 
     public ExternalPage(String id, String title, String parentId, List<String> tags, String body,
-            String created, String modified, String modifiedBy, Path file, long mtime) {
+            String created, String modified, String modifiedBy, Path file, long mtime,
+            List<String> extraFrontmatter) {
         this.id = id;
         this.title = title;
         this.parentId = parentId;
@@ -50,6 +52,7 @@ public class ExternalPage {
         this.modifiedBy = modifiedBy;
         this.file = file;
         this.mtime = mtime;
+        this.extraFrontmatter = extraFrontmatter == null ? List.of() : List.copyOf(extraFrontmatter);
     }
 
     /** Null if the file had no recognizable id -- a brand-new external page. */
@@ -91,5 +94,11 @@ public class ExternalPage {
 
     public long getMtime() {
         return mtime;
+    }
+
+    /** Frontmatter lines this plugin doesn't own (e.g. Obsidian properties),
+     *  verbatim, so a rewrite of the file can put them back. */
+    public List<String> getExtraFrontmatter() {
+        return extraFrontmatter;
     }
 }

@@ -59,6 +59,15 @@ import java.util.Map;
  * Has ownership of the right panel: breadcrumb, last-edited, tag chips, and the 
  * view/edit card markdown viewer/editor. A clicked kb-link is parsed into a KbReference
  * and handed to the Listener instead of being resolved directly.
+ *
+ * EDIT STATE: while the editor card is showing, this class remembers which
+ * page it was opened on ({@link #getEditingPageId}). Autosave writes to that
+ * page, never to whatever the tree happens to have selected when the timer
+ * fires. Re-showing the page being edited (as every refresh does -- sync,
+ * tag edits, renames, file-watcher events) only updates the header and
+ * leaves the editor and its text alone. Leaving edit mode is always an
+ * explicit {@link #exitEditMode} call by the caller, after it has flushed
+ * any pending autosave.
  */
 public class EditorController {
 
@@ -96,7 +105,13 @@ public class EditorController {
     private JTextArea editorArea;
     private JPopupMenu insertReferenceMenu;
     private JPanel contentCardPanel;
-    private String currentCard = VIEW_CARD;
+
+    // Non-null exactly while the editor card is showing.
+    private String editingPageId;
+    // True while this class itself replaces the editor's text, so that
+    // loading or clearing it isn't reported as a user edit (which would
+    // autosave an unchanged page and stamp it as modified).
+    private boolean settingTextProgrammatically;
 
     public EditorController(Listener listener) {
         this.listener = listener;
@@ -107,6 +122,9 @@ public class EditorController {
         return component;
     }
 
+    /** Shows a page. If it's the page currently open in the editor, only the
+     *  header (breadcrumb, byline, tags) and the hidden viewer are updated --
+     *  the editor stays open with its text untouched. */
     public void showPage(KbPage page, List<KbPage> allPages) {
         breadcrumbLabel.setText(buildBreadcrumb(page, allPages));
         lastModifiedLabel.setText(buildLastModifiedText(page));
@@ -114,7 +132,12 @@ public class EditorController {
         viewerPane.setText(renderer.render(page.getMarkdownBody(),
                 buildBacklinksHtml(page, allPages)));
         viewerPane.setCaretPosition(0);
-        showCard(VIEW_CARD);
+        if (isEditing() && page.getId().equals(editingPageId)) {
+            return;
+        }
+        // Switching to a different page: the caller has already flushed the
+        // editor (see PageController.closeEditor).
+        exitEditMode();
     }
 
     /** Renders the "Linked from" section listing every other page that has a
@@ -151,12 +174,39 @@ public class EditorController {
         tagsPanel.setTags(List.of());
         viewerPane.setText("<html><body style='font-family:sans-serif;color:#666;padding:12px;'>"
                 + message.replace("\n", "<br>") + "</body></html>");
+        exitEditMode();
+    }
+
+    /** Opens the editor on a page. A no-op if that page is already open in
+     *  it, so a second double-click (or Add Reference Here, or a formatting
+     *  shortcut) never resets text the user has typed. */
+    public void enterEditMode(KbPage page) {
+        if (isEditing() && page.getId().equals(editingPageId)) {
+            return;
+        }
+        editingPageId = page.getId();
+        setEditorText(page.getMarkdownBody() == null ? "" : page.getMarkdownBody());
+        editorArea.setCaretPosition(0);
+        showCard(EDIT_CARD);
+        editorArea.requestFocusInWindow();
+    }
+
+    /** Closes the editor without saving anything; the caller flushes first.
+     *  The text is cleared so nothing from this session can later be read
+     *  back by {@link #getEditedText} and saved onto another page. */
+    public void exitEditMode() {
+        editingPageId = null;
+        setEditorText("");
         showCard(VIEW_CARD);
     }
 
-    public void enterEditMode(String markdownBody) {
-        editorArea.setText(markdownBody);
-        showCard(EDIT_CARD);
+    private void setEditorText(String text) {
+        settingTextProgrammatically = true;
+        try {
+            editorArea.setText(text);
+        } finally {
+            settingTextProgrammatically = false;
+        }
     }
 
     public String getEditedText() {
@@ -164,7 +214,12 @@ public class EditorController {
     }
 
     public boolean isEditing() {
-        return currentCard.equals(EDIT_CARD);
+        return editingPageId != null;
+    }
+
+    /** Id of the page open in the editor, or null when not editing. */
+    public String getEditingPageId() {
+        return editingPageId;
     }
 
     public void insertSnippetAtCursor(String snippet) {
@@ -269,8 +324,13 @@ public class EditorController {
         insertReferenceMenu.show(editorArea, (int) caretShape.getX(), (int) (caretShape.getY() + caretShape.getHeight()));
     }
 
+    private void fireContentChanged() {
+        if (!settingTextProgrammatically && isEditing()) {
+            listener.onContentChanged(editorArea.getText());
+        }
+    }
+
     private void showCard(String cardName) {
-        currentCard = cardName;
         ((CardLayout) contentCardPanel.getLayout()).show(contentCardPanel, cardName);
     }
 
@@ -394,7 +454,7 @@ public class EditorController {
         editorArea.addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent e) {
-                if (!e.isTemporary()) {
+                if (!e.isTemporary() && isEditing()) {
                     listener.onEditorFocusLost();
                 }
             }
@@ -402,17 +462,17 @@ public class EditorController {
         editorArea.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
-                listener.onContentChanged(editorArea.getText());
+                fireContentChanged();
             }
 
             @Override
             public void removeUpdate(DocumentEvent e) {
-                listener.onContentChanged(editorArea.getText());
+                fireContentChanged();
             }
 
             @Override
             public void changedUpdate(DocumentEvent e) {
-                listener.onContentChanged(editorArea.getText());
+                fireContentChanged();
             }
         });
         JScrollPane editorScroll = new JScrollPane(editorArea);

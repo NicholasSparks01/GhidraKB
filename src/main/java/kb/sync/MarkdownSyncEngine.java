@@ -273,7 +273,7 @@ public class MarkdownSyncEngine {
             String parentId = resolveParentId(file.getParent(), root, ownerIdByFolder);
             ExternalPage ext = new ExternalPage(fm.id, stripMdExtension(file.getFileName().toString()),
                     parentId, fm.tags, fm.body, fm.created, fm.modified, fm.modifiedBy, file,
-                    mtimes.get(file));
+                    mtimes.get(file), fm.extraLines);
             // Files with no id, or an id that turns out not to match any
             // internal page, must stay distinguishable from each other --
             // key those by path instead of silently collapsing into one.
@@ -344,6 +344,11 @@ public class MarkdownSyncEngine {
         fm.modified = toIso(page.getLastModifiedAt());
         fm.modifiedBy = page.getLastModifiedBy();
         fm.body = page.getMarkdownBody() == null ? "" : page.getMarkdownBody();
+        // Keep the user's own frontmatter (Obsidian properties etc.) that this
+        // plugin doesn't model -- rewriting the file must not drop it.
+        if (existing != null) {
+            fm.extraLines = new ArrayList<>(existing.getExtraFrontmatter());
+        }
 
         Files.writeString(targetFile, fm.render());
         long mtime = Files.getLastModifiedTime(targetFile).toMillis();
@@ -383,6 +388,7 @@ public class MarkdownSyncEngine {
         fm.modified = toIso(page.getLastModifiedAt());
         fm.modifiedBy = page.getLastModifiedBy();
         fm.body = ext.getBody();
+        fm.extraLines = new ArrayList<>(ext.getExtraFrontmatter());
         Files.writeString(ext.getFile(), fm.render());
 
         long mtime = Files.getLastModifiedTime(ext.getFile()).toMillis();

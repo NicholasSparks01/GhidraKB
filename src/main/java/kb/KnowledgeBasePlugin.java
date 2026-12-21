@@ -26,6 +26,7 @@ import ghidra.app.plugin.core.decompile.DecompilerActionContext;
 import ghidra.framework.plugintool.PluginInfo;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.framework.plugintool.util.PluginStatus;
+import ghidra.framework.model.DomainObject;
 import ghidra.program.model.listing.Program;
 import resources.Icons;
 
@@ -93,6 +94,18 @@ public class KnowledgeBasePlugin extends ProgramPlugin {
         if (program == currentProgram || currentProgram == null) {
             provider.programClosed();
         }
+    }
+
+    /** Ghidra calls this on every plugin before closing a program (also when
+     *  the whole tool closes), and before it asks whether to save the
+     *  program -- so the page being edited is flushed here and included in
+     *  that save. */
+    @Override
+    protected boolean canCloseDomainObject(DomainObject dObj) {
+        if (dObj instanceof Program program) {
+            return provider.canCloseProgram(program);
+        }
+        return true;
     }
 
     // ----------------------------------------------------------------

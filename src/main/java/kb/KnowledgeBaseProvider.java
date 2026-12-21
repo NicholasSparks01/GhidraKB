@@ -90,6 +90,12 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController.programClosed();
     }
 
+    /** Asked by the plugin before Ghidra closes a program; flushes the
+     *  page being edited. Returns false to cancel the close (never, today). */
+    public boolean canCloseProgram(Program closing) {
+        return pageController.canCloseProgram(closing);
+    }
+
     /** Called externally (e.g. by the plugin's "Add link to current
      *  location" action) to insert a kb-link for the program's current
      *  cursor location into the page currently open in the editor. */
