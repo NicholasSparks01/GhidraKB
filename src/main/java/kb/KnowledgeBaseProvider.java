@@ -26,6 +26,7 @@ import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
 import kb.model.KbReference;
+import kb.subsystem.Subsystem.Member;
 import kb.ui.KbIcons;
 import kb.ui.StatusBar;
 import ghidra.util.HelpLocation;
@@ -39,6 +40,7 @@ import javax.swing.JSplitPane;
 import java.awt.BorderLayout;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.util.List;
 
 /**
  * Main docking panel for the Knowledge Base plugin.
@@ -50,6 +52,7 @@ import java.awt.event.KeyEvent;
  *   PageService        persistence + page business logic (KbPageStore, transactions)
  *   SyncService         sync orchestration (kb.sync.*, the file watcher, debouncing)
  *   TreeController      the page tree + search/filter + drag-and-drop wiring
+ *   GraphProvider       the Knowledge Graph and Subsystem Map window
  *   EditorController    the breadcrumb/byline/tags/viewer/editor panel
  *
  * This split exists deliberately -- the panel used to be one 1000+ line
@@ -67,6 +70,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     private MentionsController mentionsController;
     private StatusBar statusBar;
     private KbOptions options;
+    private GraphProvider graphs;
 
     public KnowledgeBaseProvider(PluginTool tool, Program program) {
         super(tool, "Knowledge Base", "KB");
@@ -93,9 +97,10 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController.programOpened(newProgram);
     }
 
-    /** The plugin is going away: stop listening to Tool Options. */
+    /** The plugin is going away. */
     void dispose() {
         options.dispose();
+        graphs.dispose();
     }
 
     public void programClosed() {
@@ -113,6 +118,11 @@ public class KnowledgeBaseProvider extends ComponentProvider {
      *  page being edited. Returns false to cancel the close (never, today). */
     public boolean canCloseProgram(Program closing) {
         return pageController.canCloseProgram(closing);
+    }
+
+    /** Asks which subsystem to add these functions or types to. */
+    void addToSubsystem(List<Member> members) {
+        graphs.addToSubsystem(members);
     }
 
     /** Inserts a kb-link into the selected page's editor (opening it). */
@@ -141,6 +151,8 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController.wire(treeController, editorController, mentionsController, statusBar);
         options = new KbOptions(tool, pageController::optionsChanged);
         pageController.setOptions(options);
+        graphs = new GraphProvider(tool, pageController);
+        pageController.setGraphs(graphs, () -> tool.showComponentProvider(this, true));
         editorController.setWorkflow(options.workflow());
         editorController.setMermaidEnabled(options.mermaidEnabled());
         mentionsController.setDiscoveryEnabled(options.discoveryEnabled());
@@ -183,6 +195,32 @@ public class KnowledgeBaseProvider extends ComponentProvider {
                 DockingUtils.CONTROL_KEY_MODIFIER_MASK | InputEvent.SHIFT_DOWN_MASK));
         dashboardAction.setHelpLocation(help("Dashboard"));
         addLocalAction(dashboardAction);
+
+        DockingAction graphAction = new DockingAction("Knowledge Graph", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.showKnowledgeGraph();
+            }
+        };
+        graphAction.setToolBarData(new ToolBarData(KbIcons.GRAPH, "0_home"));
+        graphAction.setDescription("Show how pages, functions, data types and subsystems are related");
+        graphAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_G,
+                DockingUtils.CONTROL_KEY_MODIFIER_MASK | InputEvent.SHIFT_DOWN_MASK));
+        graphAction.setHelpLocation(help("Knowledge_Graph"));
+        addLocalAction(graphAction);
+
+        DockingAction mapAction = new DockingAction("Subsystem Map", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                graphs.showSubsystem(null);
+            }
+        };
+        mapAction.setToolBarData(new ToolBarData(KbIcons.SUBSYSTEMS, "0_home"));
+        mapAction.setDescription("Group functions and data types into subsystems, and see how those depend on each other");
+        mapAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_M,
+                DockingUtils.CONTROL_KEY_MODIFIER_MASK | InputEvent.SHIFT_DOWN_MASK));
+        mapAction.setHelpLocation(help("Subsystem_Map"));
+        addLocalAction(mapAction);
 
         DockingAction newPageAction = new DockingAction("New Page", getOwner()) {
             @Override

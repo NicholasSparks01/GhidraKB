@@ -34,11 +34,11 @@ tasks.named('buildExtension') {
 // is not part of that, so `gradlew buildExtension` produces the same zip whether
 // or not tests exist. Run the tests with `gradlew test`.
 //
-// These tests deliberately cover only the pure, Program-free logic (the byte
-// layout in kb.storage.KbPageCodec, frontmatter parsing in kb.sync.*, and the
-// markdown renderer) -- the parts where a subtle bug would silently corrupt or
-// drop a user's notes. Anything needing a live Program belongs in Ghidra's own
-// integration-test harness, which is out of scope for this lightweight suite.
+// These tests cover the logic -- above all the parts where a subtle bug would
+// silently corrupt or drop a user's notes. Those that need a Program use
+// kb.TestProgram, a small in-memory one. Anything needing a running tool belongs
+// in Ghidra's own integration-test harness, which is out of scope for this
+// lightweight suite.
 repositories {
     mavenCentral()
 }

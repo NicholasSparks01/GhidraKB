@@ -23,8 +23,8 @@ CodeBrowser's **File → Configure** list.
 ./gradlew test
 ```
 
-The suite deliberately covers only the pure, Ghidra-free logic -- the parts
-where a subtle bug would silently corrupt or drop a user's notes:
+The suite covers the logic -- above all the parts where a subtle bug would
+silently corrupt or drop a user's notes:
 
 - `kb.storage.KbPageCodec` -- the on-disk page wire format (round-trip,
   legacy formats, control-char safety)
@@ -54,10 +54,14 @@ where a subtle bug would silently corrupt or drop a user's notes:
   ranking, and the edit accepting a suggestion makes
 - `kb.ui.MarkdownRenderer` -- markdown-to-HTML, including HTML escaping
 - `kb.model.PageLinks` -- cross-page link resolution and backlinks
+- `kb.graph` -- the Knowledge Graph: building it, narrowing it, laying it out
+- `kb.subsystem` -- storing subsystems (undo, rename, rebase), the links
+  between them, and placing them on the map
 
 If you change any of these, please add or update a test. Logic that needs a
-live `Program` isn't covered here; test those changes by hand in Ghidra and
-describe what you did in the PR.
+`Program` can have one: `kb.TestProgram` is a small real one, in memory. The
+panel and windows themselves aren't covered; try those changes by hand in
+Ghidra and describe what you did in the PR.
 
 ## Coding conventions
 

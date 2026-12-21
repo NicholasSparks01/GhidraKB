@@ -170,6 +170,57 @@
 
     <P>Turn both off under <A href="#Options">Options</A>.</P>
 
+    <H2><A name="Knowledge_Graph"></A>Knowledge Graph</H2>
+
+    <P><B>Knowledge Graph</B> (Ctrl+Shift+G) opens a window drawing how everything the Knowledge
+    Base mentions hangs together: pages, the functions, data types, symbols, addresses and
+    bookmarks they link to, and <A href="#Subsystem_Map">subsystems</A>. Arrows show links and
+    sub-pages, calls between those functions, the types they use, and types inside types.
+    Better-connected items are larger.</P>
+
+    <UL>
+      <LI>Drag to pan, use the mouse wheel to zoom, and drag an item to move it. <B>Fit to
+      Window</B> brings everything into view.</LI>
+      <LI>Click an item to pick out its neighbors and list its connections on the right.
+      Double-click to open it; right-click for more.</LI>
+      <LI><B>Focus on This</B> shows only what's within one, two or three steps of an item;
+      <B>Show everything</B> goes back.</LI>
+      <LI><B>Show Callers and Callees</B> adds a function's callers and callees, though no page
+      mentions them.</LI>
+      <LI>The buttons along the top hide or show each kind of item. The box beside them finds
+      items by name; Enter goes to the best match.</LI>
+    </UL>
+
+    <P>If a page is selected when you open the graph, it starts at that page.</P>
+
+    <H2><A name="Subsystem_Map"></A>Subsystem Map</H2>
+
+    <P>The <B>Subsystem Map</B> (Ctrl+Shift+M, or the window's other tab) groups functions and data
+    types into the parts you see in the program, such as firmware update, configuration, network
+    communication or a serial protocol. An arrow from one subsystem to another counts the calls
+    its functions make there and the types of its that they use.</P>
+
+    <UL>
+      <LI><B>New Subsystem</B> asks for a name, a description and a color.</LI>
+      <LI>To add functions, right-click one in the Listing, Decompiler or Functions window (or
+      select several) and choose <B>Knowledge Base &rarr; Add &hellip; to Subsystem</B>. Data types
+      work the same way in the Listing and the Data Type Manager. <B>Add functions or
+      types&hellip;</B> on the map finds either by name.</LI>
+      <LI>Click a subsystem for its members, what it uses and what uses it, and functions that
+      <B>may belong here</B>: those tied most closely to its members.</LI>
+      <LI>Click an arrow for the calls and types behind it.</LI>
+      <LI>Drag a function or type to another subsystem to move it there. Right-click it and choose
+      <B>Also Add to&hellip;</B> to have it in both.</LI>
+      <LI>Drag a subsystem by its title to arrange the map. <B>Arrange Automatically</B> forgets
+      where subsystems were dragged to.</LI>
+      <LI><B>Write a page about it</B> starts a page linking all its members. The bar under a
+      subsystem's name shows how many of its functions have a page.</LI>
+    </UL>
+
+    <P>Subsystems are stored in the program, and every change can be undone with
+    <B>Edit &rarr; Undo</B> in the CodeBrowser. Renaming a function or data type, or rebasing the
+    program, doesn't lose it from its subsystem.</P>
+
     <H2><A name="Options"></A>Options</H2>
 
     <P>Under <B>Edit &rarr; Tool Options &rarr; Knowledge Base</B>:</P>
@@ -191,6 +242,8 @@
     <TABLE border="1" cellpadding="4">
       <TR><TH>Default</TH><TH>Action</TH></TR>
       <TR><TD>Ctrl+Shift+D</TD><TD>Dashboard</TD></TR>
+      <TR><TD>Ctrl+Shift+G</TD><TD>Knowledge Graph</TD></TR>
+      <TR><TD>Ctrl+Shift+M</TD><TD>Subsystem Map</TD></TR>
       <TR><TD>Ctrl+Shift+N</TD><TD>New Page</TD></TR>
       <TR><TD>Ctrl+Alt+N</TD><TD>New Sub-Page</TD></TR>
       <TR><TD>Ctrl+E</TD><TD>Edit the page, or finish editing</TD></TR>

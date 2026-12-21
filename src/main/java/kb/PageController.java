@@ -36,6 +36,7 @@ import kb.links.LinkCompletion;
 import kb.links.LinkRewriter;
 import kb.links.LinkSuggestions;
 import kb.links.RenameEvents;
+import kb.subsystem.SubsystemService;
 import kb.sync.ExternalPage;
 import kb.sync.MarkdownSyncEngine;
 import kb.ui.KbPageTransferHandler;
@@ -75,7 +76,7 @@ import java.util.Map;
  */
 public class PageController implements TreeController.SelectionListener, KbPageTransferHandler.Callback,
         EditorController.Listener, MarkdownSyncEngine.ConflictResolver, TreeController.ContextMenuListener,
-        MentionsPanel.Listener, kb.ui.DiscoveryPanel.Listener {
+        MentionsPanel.Listener, kb.ui.DiscoveryPanel.Listener, GraphHost {
 
     /** How long to wait after the last keystroke before autosaving the body
      *  to the Program -- long enough to not fire mid-word on every
@@ -97,6 +98,10 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     private MentionsController mentionsController;
     private StatusBar statusBar;
     private KbOptions options;
+    private GraphProvider graphs;
+    /** Brings the Knowledge Base panel to the front. */
+    private Runnable showPanel = () -> {
+    };
 
     // Dashboard figures that walk the program, and the knowledge map they
     // (and Knowledge Discovery) are built from; see showDashboard().
@@ -176,6 +181,10 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             mentionsController.setProgram(program);
             linkSuggestions = null;
             cursorAddress = null;
+            allPages = List.of();
+            if (graphs != null) {
+                graphs.programChanged();
+            }
         }
         refresh();
     }
@@ -198,6 +207,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         // links resolve to, so the mentions panel re-resolves lazily and the
         // shown page re-checks which of its links are broken.
         mentionsController.programContentChanged();
+        if (graphs != null) {
+            graphs.programContentChanged();
+        }
         if (!linkStatusTimer.isRunning()) {
             linkStatusTimer.start();
         }
@@ -244,6 +256,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             // Save any typing first, so the rewrite applies to it and the
             // editor then shows the rewritten text (see onPageSelected).
             persistNow();
+            new SubsystemService(program).retarget(retargets);
             if (new PageService(program).retargetLinks(retargets, CurrentUser.get()) > 0) {
                 refresh();
             }
@@ -347,6 +360,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         this.program = null;
         this.syncService = null;
         allPages = List.of();
+        if (graphs != null) {
+            graphs.programChanged();
+        }
         treeController.clear();
         statusBar.setNoProgram();
         editorController.showEmptyState(NO_PROGRAM);
@@ -380,6 +396,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         allPages = new PageService(program).loadAll();
         treeController.setPages(allPages);
         mentionsController.pagesChanged(allPages);
+        if (graphs != null) {
+            graphs.pagesChanged();
+        }
         statusBar.setPageCount(allPages.size());
         statusBar.setSyncFolder(syncService.isConfigured() ? syncService.getFolderPath() : null);
 
@@ -898,9 +917,48 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         worker.execute();
     }
 
+    // ----------------------------------------------------------------
+    // GraphHost (the Knowledge Graph and Subsystem Map window)
+    // ----------------------------------------------------------------
+
+    void setGraphs(GraphProvider graphs, Runnable showPanel) {
+        this.graphs = graphs;
+        this.showPanel = showPanel;
+    }
+
+    /** Opens the Knowledge Graph, at the selected page if there is one. */
+    void showKnowledgeGraph() {
+        KbPage selected = treeController.getSelectedPage();
+        graphs.showGraph(selected == null ? null : selected.getId());
+    }
+
+    @Override
+    public Program program() {
+        return program;
+    }
+
+    @Override
+    public List<KbPage> pages() {
+        return allPages;
+    }
+
+    @Override
+    public void openReference(KbReference ref) {
+        if (ref.getType() == KbReference.Type.PAGE) {
+            showPanel.run();
+        }
+        onLinkActivated(ref);
+    }
+
+    @Override
+    public void pagesChangedElsewhere() {
+        refresh();
+    }
+
     /** Which functions and types the pages cover, cached per program
      *  modification (page edits change it too). Safe from any thread. */
-    KnowledgeMap knowledgeMap(Program p, List<KbPage> pages) {
+    @Override
+    public KnowledgeMap knowledgeMap(Program p, List<KbPage> pages) {
         long key = p.getModificationNumber();
         synchronized (knowledgeLock) {
             if (knowledge != null && knowledgeProgram == p && knowledgeKey == key) {

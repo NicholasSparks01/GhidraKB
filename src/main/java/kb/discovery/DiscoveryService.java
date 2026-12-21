@@ -199,12 +199,20 @@ public final class DiscoveryService {
 
     /** The data types in a function's signature and variables, with
      *  pointers, arrays and typedefs unwrapped (a typedef counts too). */
-    static Set<DataType> typesUsedBy(Function function) {
+    public static Set<DataType> typesUsedBy(Function function) {
         Set<DataType> types = new LinkedHashSet<>();
         addType(function.getReturnType(), types);
         for (Variable v : function.getAllVariables()) {
             addType(v.getDataType(), types);
         }
+        return types;
+    }
+
+    /** What a field or variable's type is made of: itself, with pointers,
+     *  arrays and typedefs unwrapped (typedefs kept too). */
+    public static Set<DataType> unwrap(DataType dt) {
+        Set<DataType> types = new LinkedHashSet<>();
+        addType(dt, types);
         return types;
     }
 
@@ -226,7 +234,7 @@ public final class DiscoveryService {
 
     /** The real function behind a call: thunks followed, externals and
      *  unresolvable thunks dropped. */
-    private static Function resolve(Function f) {
+    public static Function resolve(Function f) {
         Function target = f.isThunk() ? f.getThunkedFunction(true) : f;
         return target == null || target.isExternal() ? null : target;
     }

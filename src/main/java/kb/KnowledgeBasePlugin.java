@@ -19,23 +19,35 @@ import docking.ActionContext;
 import docking.action.DockingAction;
 import docking.action.MenuData;
 import ghidra.MiscellaneousPluginPackage;
+import docking.widgets.tree.GTreeNode;
+import ghidra.app.context.FunctionSupplierContext;
 import ghidra.app.context.ListingActionContext;
 import ghidra.app.context.ProgramLocationActionContext;
 import ghidra.app.decompiler.ClangToken;
 import ghidra.app.plugin.PluginCategoryNames;
 import ghidra.app.plugin.ProgramPlugin;
+import ghidra.app.plugin.core.datamgr.DataTypesActionContext;
+import ghidra.app.plugin.core.datamgr.tree.DataTypeNode;
 import ghidra.app.plugin.core.decompile.DecompilerActionContext;
 import ghidra.framework.plugintool.PluginInfo;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.framework.plugintool.util.PluginStatus;
 import ghidra.framework.model.DomainObject;
+import ghidra.program.model.data.DataType;
+import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
+import ghidra.util.HelpLocation;
 import ghidra.util.Msg;
+import kb.discovery.DiscoveryService;
 import kb.links.ReferenceCandidates;
 import kb.model.KbReference;
+import kb.storage.KbTargets;
+import kb.subsystem.MemberTargets;
+import kb.subsystem.Subsystem.Member;
 import resources.Icons;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -81,6 +93,8 @@ public class KnowledgeBasePlugin extends ProgramPlugin {
 
     @Override
     protected void dispose() {
+        functionsContext = null;
+        candidatesContext = null;
         provider.dispose();
         super.dispose();
     }
@@ -172,6 +186,91 @@ public class KnowledgeBasePlugin extends ProgramPlugin {
         createLinkAction("Add Knowledge Base Function Reference", KbReference.Type.FUNCTION, "1");
         createLinkAction("Add Knowledge Base Symbol Reference", KbReference.Type.SYMBOL, "2");
         createLinkAction("Add Knowledge Base Data Type Reference", KbReference.Type.DATATYPE, "3");
+        createSubsystemAction("Add Functions to Subsystem", "functions", this::functionsOf, "5");
+        createSubsystemAction("Add Data Types to Subsystem", "data types", this::typesOf, "6");
+    }
+
+    // ----------------------------------------------------------------
+    // "Knowledge Base > Add ... to Subsystem" -- anywhere Ghidra offers
+    // functions (Listing, Decompiler, Functions window; a selection adds
+    // every function in it) or data types (Listing, Data Type Manager).
+    // ----------------------------------------------------------------
+
+    // Asked several times while one menu opens, and a selection can hold
+    // thousands of functions.
+    private ActionContext functionsContext;
+    private List<Member> functions = List.of();
+
+    private List<Member> functionsOf(ActionContext context) {
+        if (context == functionsContext) {
+            return functions;
+        }
+        List<Member> members = new ArrayList<>();
+        if (context instanceof FunctionSupplierContext fc && fc.hasFunctions()) {
+            for (Function f : fc.getFunctions()) {
+                Function real = DiscoveryService.resolve(f);
+                if (real != null) {
+                    members.add(MemberTargets.of(real));
+                }
+            }
+        }
+        functionsContext = context;
+        functions = members;
+        return members;
+    }
+
+    private List<Member> typesOf(ActionContext context) {
+        List<Member> members = new ArrayList<>();
+        if (context instanceof DataTypesActionContext types) {
+            for (GTreeNode node : types.getSelectedNodes()) {
+                // Only the program's own types: another archive's aren't in it.
+                if (node instanceof DataTypeNode dt && currentProgram != null
+                        && dt.getDataType().getDataTypeManager() == currentProgram.getDataTypeManager()) {
+                    members.add(MemberTargets.of(dt.getDataType()));
+                }
+            }
+            return members;
+        }
+        KbReference ref = candidateOfType(context, KbReference.Type.DATATYPE);
+        DataType dt = ref == null || currentProgram == null ? null
+                : KbTargets.findDataType(currentProgram, ref.getTarget());
+        if (dt != null) {
+            members.add(MemberTargets.of(dt));
+        }
+        return members;
+    }
+
+    private void createSubsystemAction(String actionName, String plural,
+            java.util.function.Function<ActionContext, List<Member>> members, String menuOrder) {
+        DockingAction action = new DockingAction(actionName, getName()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                provider.addToSubsystem(members.apply(context));
+            }
+
+            @Override
+            public boolean isAddToPopup(ActionContext context) {
+                List<Member> found = members.apply(context);
+                if (found.isEmpty()) {
+                    return false;
+                }
+                getPopupMenuData().setMenuItemNamePlain("Add "
+                        + (found.size() == 1 ? found.get(0).name() : found.size() + " " + plural)
+                        + " to Subsystem\u2026");
+                return true;
+            }
+
+            @Override
+            public boolean isEnabledForContext(ActionContext context) {
+                return currentProgram != null && !members.apply(context).isEmpty();
+            }
+        };
+        MenuData menu = new MenuData(new String[] { "Knowledge Base", "Add to Subsystem\u2026" }, null, "KnowledgeBase");
+        menu.setMenuSubGroup(menuOrder);
+        action.setPopupMenuData(menu);
+        action.setDescription("Add the " + plural + " here to a subsystem on the Subsystem Map");
+        action.setHelpLocation(new HelpLocation("KnowledgeBasePlugin", "Subsystem_Map"));
+        tool.addAction(action);
     }
 
     private void createLinkAction(String actionName, KbReference.Type type, String menuOrder) {

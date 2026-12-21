@@ -78,6 +78,8 @@ rebindable under **Edit -> Tool Options -> Key Bindings**:
 | Default | Action |
 |---|---|
 | Ctrl+Shift+D | Dashboard |
+| Ctrl+Shift+G | Knowledge Graph |
+| Ctrl+Shift+M | Subsystem Map |
 | Ctrl+Shift+N | New Page |
 | Ctrl+Alt+N | New Sub-Page |
 | Ctrl+E | Edit the page / finish editing |
@@ -226,6 +228,56 @@ a page to open it. The dashboard's **Worth documenting next** comes from
 the same analysis. Turn both off with **Knowledge Discovery** in Tool
 Options.
 
+## Knowledge Graph
+
+**Knowledge Graph** in the toolbar (Ctrl+Shift+G) opens a window drawing how
+everything the Knowledge Base mentions hangs together: pages, the functions,
+data types, symbols, addresses and bookmarks they link to, and
+[subsystems](#subsystem-map). Arrows show links and sub-pages, and what the
+program itself says about those same items: which functions call each other,
+which types they use, and which types contain others. Each kind has its own
+shape and color, and better-connected items are larger.
+
+- Drag to pan, use the wheel to zoom, drag an item to move it.
+- Click an item to pick out its neighbors and list its connections beside the
+  graph; double-click to open it. Right-click for more.
+- **Focus on this** shows only what's within one, two or three steps of an
+  item.
+- **Show callers and callees** adds a function's callers and callees, though
+  no page mentions them.
+- The buttons along the top hide or show each kind; the box beside them finds
+  items by name (Enter goes to the best match).
+
+Opened with a page selected, it starts at that page. It keeps up with the
+program and keeps its arrangement as things change.
+
+## Subsystem Map
+
+**Subsystem Map** (Ctrl+Shift+M, or the window's other tab) is for sorting a
+program into the parts *you* see in it: firmware update, configuration,
+network communication, a serial protocol. Each subsystem is a named, colored
+box of functions and data types, and GhidraKB draws what they have to do with
+each other: an arrow from one box to another counts the calls its functions
+make there and the types of its that they use.
+
+- **Add to it** from anywhere: right-click a function in the Listing,
+  Decompiler or Functions window (or select several) and choose **Knowledge
+  Base -> Add ... to Subsystem**; likewise a data type in the Listing or Data
+  Type Manager. Or use **Add functions or types** on the map to search by name.
+- Click a box for its members, what it uses and is used by, and functions
+  that **may belong here** -- those tied most closely to its members.
+- Click an arrow for the calls and types behind it.
+- Drag a function or type to another box to move it there; drag a box by its
+  title to arrange the map. **Arrange Automatically** starts over. Something
+  can be in several subsystems (right-click it, **Also Add to...**).
+- **Write a page about it** starts a page linking all its members. The bar
+  under a box's name shows how many of its functions have a page.
+
+Subsystems are stored in the Program like pages are, one entry each: they're
+undone, checked in and merged the same way. Functions are remembered by their
+place in the image, so renaming them or rebasing the program loses nothing,
+and renamed data types are followed.
+
 ## Dashboard
 
 With no page selected -- or after clicking **Dashboard** in the toolbar
@@ -314,7 +366,8 @@ at all).
 
 Pages live in the Program's Options, so they check in/out and merge like
 everything else. Two people editing different pages never conflicts;
-editing the *same* page shows up as a normal Ghidra merge conflict.
+editing the *same* page shows up as a normal Ghidra merge conflict. The same
+goes for subsystems.
 
 ## Development
 
@@ -331,6 +384,11 @@ Thin Ghidra glue over plain controllers/services:
   (`RenameEvents`, `LinkRewriter`), `[[` completion (`LinkCompletion`,
   `LinkSuggestions`) and Add Reference candidates (`ReferenceCandidates`)
 - `kb.model` -- plain data (`KbPage`, `KbReference`, `PageLinks`)
+- `GraphProvider` -- the graph window, with a controller per tab
+  (`KnowledgeGraphController`, `SubsystemMapController`)
+- `kb.graph` -- the Knowledge Graph's data (`KnowledgeGraphBuilder`) and layout
+- `kb.subsystem` -- subsystems: storage, and what links them (`SubsystemAnalysis`)
+- `kb.ui.graph` -- drawing both
 
 ```
 export GHIDRA_INSTALL_DIR=/path/to/ghidra_install

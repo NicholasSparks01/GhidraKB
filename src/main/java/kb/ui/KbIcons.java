@@ -126,6 +126,66 @@ public final class KbIcons {
         g.fillRoundRect(9, 8, 5, 6, 2, 2);
     });
 
+    /** Linked nodes: the Knowledge Graph. */
+    public static final Icon GRAPH = new Painted(16, (g, c) -> {
+        g.setColor(KbTheme.muted());
+        g.setStroke(new BasicStroke(1.2f));
+        g.drawLine(4, 4, 11, 6);
+        g.drawLine(4, 4, 5, 12);
+        g.drawLine(11, 6, 5, 12);
+        g.drawLine(11, 6, 13, 13);
+        g.setColor(KbTheme.accent());
+        g.fillOval(8, 3, 6, 6);
+        g.setColor(KbTheme.foreground());
+        g.fillOval(2, 2, 4, 4);
+        g.fillOval(3, 10, 4, 4);
+        g.fillOval(11, 11, 4, 4);
+    });
+
+    /** Joined boxes: the Subsystem Map. */
+    public static final Icon SUBSYSTEMS = new Painted(16, (g, c) -> boxes(g));
+
+    public static final Icon NEW_SUBSYSTEM = new Painted(16, (g, c) -> {
+        boxes(g);
+        plus(g, 12f, 12f);
+    });
+
+    /** Corners: fit to the window. */
+    public static final Icon FIT = new Painted(16, (g, c) -> {
+        g.setColor(KbTheme.foreground());
+        g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        for (int x = 0; x < 2; x++) {
+            for (int y = 0; y < 2; y++) {
+                int cx = x == 0 ? 2 : 13;
+                int cy = y == 0 ? 2 : 13;
+                g.drawLine(cx, cy, cx + (x == 0 ? 4 : -4), cy);
+                g.drawLine(cx, cy, cx, cy + (y == 0 ? 4 : -4));
+            }
+        }
+        g.setColor(KbTheme.accent());
+        g.fillRoundRect(5, 5, 6, 6, 2, 2);
+    });
+
+    /** Boxes in a grid: arrange. */
+    public static final Icon ARRANGE = new Painted(16, (g, c) -> {
+        g.setColor(KbTheme.accent());
+        g.fillRoundRect(2, 2, 5, 5, 2, 2);
+        g.setColor(KbTheme.blend(KbTheme.accent(), KbTheme.background(), 0.45));
+        g.fillRoundRect(9, 2, 5, 5, 2, 2);
+        g.fillRoundRect(2, 9, 5, 5, 2, 2);
+        g.fillRoundRect(9, 9, 5, 5, 2, 2);
+    });
+
+    private static void boxes(Graphics2D g) {
+        g.setColor(KbTheme.muted());
+        g.setStroke(new BasicStroke(1.2f));
+        g.drawLine(5, 5, 11, 11);
+        g.setColor(KbTheme.accent());
+        g.fillRoundRect(1, 2, 8, 5, 2, 2);
+        g.setColor(KbTheme.blend(KbTheme.accent(), KbTheme.background(), 0.4));
+        g.fillRoundRect(7, 9, 8, 5, 2, 2);
+    }
+
     /** A colored dot (menus, legends). */
     public static Icon dot(Color color) {
         return new Painted(12, (g, c) -> {

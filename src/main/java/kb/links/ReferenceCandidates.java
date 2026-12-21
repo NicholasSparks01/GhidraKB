@@ -154,7 +154,9 @@ public final class ReferenceCandidates {
         return t;
     }
 
-    private static KbReference functionLink(Program program, Function fn) {
+    /** A link that finds this very function: by name, or by address if
+     *  another shares its name. */
+    public static KbReference functionLink(Program program, Function fn) {
         String name = fn.getName();
         if (KbTargets.findFunction(program, name) == fn) {
             return new KbReference(KbReference.Type.FUNCTION, name, null);

@@ -7,6 +7,8 @@
 			<tocdef id="Knowledge Base Writing" text="Writing" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Writing" />
 			<tocdef id="Knowledge Base Links" text="Links" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Links" />
 			<tocdef id="Knowledge Base Tags and Search" text="Tags and Search" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Search" />
+			<tocdef id="Knowledge Base Graph" text="Knowledge Graph" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Knowledge_Graph" />
+			<tocdef id="Knowledge Base Subsystem Map" text="Subsystem Map" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Subsystem_Map" />
 			<tocdef id="Knowledge Base Sync" text="Syncing with a Folder" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Sync" />
 		</tocdef>
 	</tocref>
