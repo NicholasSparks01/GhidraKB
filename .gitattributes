@@ -1,0 +1,13 @@
+# Normalize line endings: keep LF in the repo, let Git convert on checkout.
+* text=auto eol=lf
+
+# Windows helper scripts stay CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets Git must never touch.
+*.jar binary
+*.zip binary
+*.png binary
+*.gif binary
+*.ico binary
