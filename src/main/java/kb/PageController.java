@@ -21,7 +21,6 @@ import ghidra.framework.model.DomainObjectEvent;
 import ghidra.framework.model.DomainObjectListener;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
-import ghidra.program.util.ProgramLocation;
 import ghidra.util.Msg;
 import kb.model.KbPage;
 import kb.model.KbReference;
@@ -387,17 +386,19 @@ public class PageController implements TreeController.SelectionListener, KbPageT
      *  Reference Here" context action) to insert a kb-link for the
      *  program's current cursor location into the page currently open in
      *  the editor. */
-    public void insertAddressReferenceAtCursor(ProgramLocation location) {
+    /** Inserts a kb-link at the editor's caret, opening the selected page
+     *  in the editor first if it isn't already. */
+    public void insertReference(KbReference ref) {
         KbPage selected = treeController.getSelectedPage();
         if (selected == null) {
             Msg.showWarn(this, dialogParent, "Knowledge Base",
                     "Open or create a page first, then add a reference to it.");
             return;
         }
-        if (location == null || location.getAddress() == null) {
+        if (ref == null) {
             return;
         }
-        String snippet = "[[address:" + location.getAddress() + "]]";
+        String snippet = ref.toMarkdown();
         // No-op if this page is already open in the editor.
         enterEditMode();
         editorController.insertSnippetAtCursor(snippet);

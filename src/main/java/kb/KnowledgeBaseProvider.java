@@ -25,6 +25,7 @@ import docking.action.ToolBarData;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
+import kb.model.KbReference;
 import ghidra.util.HelpLocation;
 import resources.Icons;
 import resources.ResourceManager;
@@ -105,8 +106,9 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     /** Called externally (e.g. by the plugin's "Add link to current
      *  location" action) to insert a kb-link for the program's current
      *  cursor location into the page currently open in the editor. */
-    public void insertAddressReferenceAtCursor(ProgramLocation location) {
-        pageController.insertAddressReferenceAtCursor(location);
+    /** Inserts a kb-link into the selected page's editor (opening it). */
+    public void insertReference(KbReference ref) {
+        pageController.insertReference(ref);
     }
 
     // ----------------------------------------------------------------

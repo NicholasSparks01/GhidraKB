@@ -235,7 +235,7 @@ public class EditorController {
     }
 
     /** Opens the editor on a page. A no-op if that page is already open in
-     *  it, so a second double-click (or Add Reference Here, or a formatting
+     *  it, so a second double-click (or a Link to ... menu item, or a formatting
      *  shortcut) never resets text the user has typed. */
     public void enterEditMode(KbPage page) {
         if (isEditing() && page.getId().equals(editingPageId)) {

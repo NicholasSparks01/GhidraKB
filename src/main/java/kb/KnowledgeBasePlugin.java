@@ -20,6 +20,8 @@ import docking.action.DockingAction;
 import docking.action.MenuData;
 import ghidra.MiscellaneousPluginPackage;
 import ghidra.app.context.ListingActionContext;
+import ghidra.app.context.ProgramLocationActionContext;
+import ghidra.app.decompiler.ClangToken;
 import ghidra.app.plugin.PluginCategoryNames;
 import ghidra.app.plugin.ProgramPlugin;
 import ghidra.app.plugin.core.decompile.DecompilerActionContext;
@@ -29,7 +31,12 @@ import ghidra.framework.plugintool.util.PluginStatus;
 import ghidra.framework.model.DomainObject;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
+import ghidra.util.Msg;
+import kb.links.ReferenceCandidates;
+import kb.model.KbReference;
 import resources.Icons;
+
+import java.util.List;
 
 /**
  * Top-level Ghidra plugin entry point for the Knowledge Base extension.
@@ -39,10 +46,10 @@ import resources.Icons;
  *   2. Forwards Program lifecycle events to it (open/activate/close), since
  *      the panel's data (pages) is read from whichever Program is currently
  *      active.
- *   3. Registers a tool-wide context action ("Add Knowledge Base Reference
- *      Here") that lets a user right-click in the Listing/Decompiler and
- *      drop a kb-link to that address straight into whatever page they're
- *      editing, without leaving their current view.
+ *   3. Registers the right-click "Knowledge Base > Link to ..." actions
+ *      in the Listing/Decompiler, which drop a kb-link to the function,
+ *      symbol, data type or address under the cursor straight into the
+ *      page being edited, without leaving the current view.
  */
 
 // @PluginInfo.packageName must resolve to a real registered PluginPackage
@@ -115,36 +122,84 @@ public class KnowledgeBasePlugin extends ProgramPlugin {
     }
 
     // ----------------------------------------------------------------
-    // "Add reference here" action -- available from right-click context
-    // menus in the Listing, Decompiler, and similar location-aware views.
+    // "Knowledge Base > Link to ..." actions -- in the right-click menu of
+    // the Listing and Decompiler. One action per kind of link; each shows
+    // only when the spot under the cursor offers that kind, named after
+    // what it would link to (e.g. "Link to Function parse_header").
     // ----------------------------------------------------------------
 
+    // Candidates for the last context asked about: Ghidra asks every action
+    // about the same context in turn while building one popup menu.
+    private ActionContext candidatesContext;
+    private List<KbReference> candidates = List.of();
+
+    private List<KbReference> candidatesFor(ActionContext context) {
+        if (context != candidatesContext) {
+            candidatesContext = context;
+            candidates = List.of();
+            if (context instanceof ProgramLocationActionContext plc
+                    && (context instanceof ListingActionContext || context instanceof DecompilerActionContext)) {
+                ClangToken token = context instanceof DecompilerActionContext dac ? dac.getTokenAtCursor() : null;
+                try {
+                    candidates = ReferenceCandidates.forLocation(plc.getProgram(), plc.getLocation(), token);
+                } catch (RuntimeException e) {
+                    Msg.debug(this, "Could not work out Knowledge Base link candidates", e);
+                }
+            }
+        }
+        return candidates;
+    }
+
+    private KbReference candidateOfType(ActionContext context, KbReference.Type type) {
+        for (KbReference ref : candidatesFor(context)) {
+            if (ref.getType() == type) {
+                return ref;
+            }
+        }
+        return null;
+    }
+
     private void createContextAction() {
-        DockingAction addRefAction = new DockingAction("Add Knowledge Base Reference Here", getName()) {
+        // The address action keeps the original action's name, so a key
+        // binding a user gave "Add Reference Here" carries over.
+        createLinkAction("Add Knowledge Base Reference Here", KbReference.Type.ADDRESS, "4");
+        createLinkAction("Add Knowledge Base Function Reference", KbReference.Type.FUNCTION, "1");
+        createLinkAction("Add Knowledge Base Symbol Reference", KbReference.Type.SYMBOL, "2");
+        createLinkAction("Add Knowledge Base Data Type Reference", KbReference.Type.DATATYPE, "3");
+    }
+
+    private void createLinkAction(String actionName, KbReference.Type type, String menuOrder) {
+        DockingAction action = new DockingAction(actionName, getName()) {
             @Override
             public void actionPerformed(ActionContext context) {
-                provider.insertAddressReferenceAtCursor(currentLocation);
-                tool.showComponentProvider(provider, true);
+                KbReference ref = candidateOfType(context, type);
+                if (ref != null) {
+                    provider.insertReference(ref);
+                    tool.showComponentProvider(provider, true);
+                }
             }
 
-            // Only show "Add reference here" option to Listing and Decompiler Views
             @Override
             public boolean isAddToPopup(ActionContext context) {
-                return context instanceof ListingActionContext
-                        || context instanceof DecompilerActionContext;
+                KbReference ref = candidateOfType(context, type);
+                if (ref == null) {
+                    return false;
+                }
+                getPopupMenuData().setMenuItemNamePlain(ReferenceCandidates.menuLabel(ref));
+                return true;
             }
 
             @Override
             public boolean isEnabledForContext(ActionContext context) {
-                return currentProgram != null && currentLocation != null;
+                return currentProgram != null && candidateOfType(context, type) != null;
             }
         };
-        
-        addRefAction.setPopupMenuData(new MenuData(
-                new String[] { "Knowledge Base", "Add Reference Here" }, Icons.ADD_ICON));
-        addRefAction.setDescription(
-                "Insert a Knowledge Base link to this address into the page you're editing");
-        addRefAction.setEnabled(true);
-        tool.addAction(addRefAction);
+        MenuData menu = new MenuData(new String[] { "Knowledge Base", "Link to " + type.name().toLowerCase() },
+                type == KbReference.Type.ADDRESS ? Icons.ADD_ICON : null, "KnowledgeBase");
+        menu.setMenuSubGroup(menuOrder);
+        action.setPopupMenuData(menu);
+        action.setDescription("Insert a Knowledge Base link to the " + type.name().toLowerCase()
+                + " under the cursor into the page you're editing");
+        tool.addAction(action);
     }
 }

@@ -93,8 +93,11 @@ in the tree). Every page shows a **Linked from** list of pages that link
 to it. A link whose target isn't in the program (or Knowledge Base) is
 shown struck through in red; hover it to see why.
 
-Fastest way to add an address link: right-click in the Listing or
-Decompiler and choose **Knowledge Base -> Add Reference Here**.
+Fastest way to add a link: right-click in the Listing or Decompiler and
+open the **Knowledge Base** menu. It offers a link to each thing under the
+cursor: the function (or the function an operand calls), the label, the
+data type (of the data, struct field, variable or type name you're on) and
+the address. The link goes into the selected page at the editor's caret.
 
 ## Mentioned here
 
