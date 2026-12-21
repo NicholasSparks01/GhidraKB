@@ -1,0 +1,134 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+
+<HTML>
+  <HEAD>
+    <META http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <TITLE>Knowledge Base</TITLE>
+    <LINK rel="stylesheet" type="text/css" href="help/shared/DefaultStyle.css">
+  </HEAD>
+
+  <BODY>
+    <H1><A name="KnowledgeBase_Overview"></A>Knowledge Base</H1>
+
+    <P>The Knowledge Base is a wiki for the program you're analyzing: markdown pages with links
+    to addresses, functions, symbols, data types, bookmarks and other pages. Pages are stored in
+    the program itself, so they're saved, undone and shared (through a Ghidra Server) along with
+    the rest of your analysis.</P>
+
+    <P>The panel shows the page list and <B>Mentioned here</B> on the left, the selected page on
+    the right, and a status bar with the page count and sync folder. Open it with
+    <B>Window &rarr; Knowledge Base</B>.</P>
+
+    <H2><A name="Pages"></A>Pages</H2>
+
+    <P>Pages form a tree. Drag a page onto another to nest it, or between two pages to reorder
+    it. Each page shows its place in the tree, its title, its tags, and who last edited it and
+    when.</P>
+
+    <H3><A name="New_Page"></A><A name="New_Sub_Page"></A>New Page and New Sub-Page</H3>
+
+    <P><B>New Page</B> (Ctrl+Shift+N) adds a top-level page; <B>New Sub-Page</B> (Ctrl+Alt+N)
+    adds one under the selected page. Either asks for a title and a template:</P>
+
+    <UL>
+      <LI><B>Blank page</B></LI>
+      <LI><B>Function analysis</B> &ndash; summary, parameters, behavior, callers and open
+      questions. Links the function at the Listing/Decompiler cursor and suggests its name as
+      the title.</LI>
+      <LI><B>Data structure</B> &ndash; purpose, a layout table and where it's used.</LI>
+      <LI><B>Vulnerability finding</B> &ndash; location (linked from the cursor), severity,
+      root cause, reachability, impact, proof of concept and fix.</LI>
+      <LI><B>Investigation log</B> &ndash; a goal, dated entries and leads.</LI>
+    </UL>
+
+    <P>The last template used is remembered.</P>
+
+    <H3><A name="Rename_Page"></A>Rename Page</H3>
+
+    <P>Renames the selected page (F2). Links to the page by title, on every page, are updated in
+    the same step, so one Undo reverts both.</P>
+
+    <H3><A name="Delete_Page"></A>Delete Page</H3>
+
+    <P>Deletes the selected page (Delete) and every page under it, after a confirmation saying
+    how many pages that is. <B>Edit &rarr; Undo</B> in the CodeBrowser brings them back.</P>
+
+    <H2><A name="Writing"></A>Writing</H2>
+
+    <P><A name="Edit_Page"></A>Double-click a page, or press <B>Edit</B> (Ctrl+E), to edit it.
+    Changes save as you type; <B>Done</B>, or clicking away, returns to the rendered page.
+    <B>Preview</B> shows the rendered page beside the editor while you type.</P>
+
+    <TABLE border="1" cellpadding="4">
+      <TR><TH>Write</TH><TH>For</TH></TR>
+      <TR><TD><CODE>#</CODE> ... <CODE>######</CODE></TD><TD>Headings</TD></TR>
+      <TR><TD><CODE>**bold**</CODE>, <CODE>*italic*</CODE>, <CODE>~~struck~~</CODE></TD>
+          <TD>Emphasis</TD></TR>
+      <TR><TD><CODE>`code`</CODE> and <CODE>```</CODE> fences</TD><TD>Code, taken literally</TD></TR>
+      <TR><TD><CODE>- item</CODE>, <CODE>1. item</CODE>, indented to nest</TD><TD>Lists</TD></TR>
+      <TR><TD><CODE>- [ ] todo</CODE>, <CODE>- [x] done</CODE></TD>
+          <TD>Task lists; click a box to tick it</TD></TR>
+      <TR><TD><CODE>| a | b |</CODE> then <CODE>|---|--:|</CODE></TD>
+          <TD>Tables (<CODE>:--</CODE>, <CODE>:-:</CODE>, <CODE>--:</CODE> align)</TD></TR>
+      <TR><TD><CODE>[text](https://...)</CODE></TD><TD>Web links, opened in your browser</TD></TR>
+      <TR><TD><CODE>&gt; quote</CODE>, <CODE>---</CODE></TD><TD>Quotes, rules</TD></TR>
+    </TABLE>
+
+    <P>In the editor, Ctrl+B and Ctrl+I bold and italicize the selection, and Ctrl+K opens the
+    <B>Insert Reference</B> menu.</P>
+
+    <H2><A name="Links"></A>Links</H2>
+
+    <P>A link is written <CODE>[[type:target]]</CODE> or <CODE>[[type:target|label]]</CODE>, where
+    <I>type</I> is <CODE>address</CODE>, <CODE>function</CODE>, <CODE>symbol</CODE>,
+    <CODE>datatype</CODE>, <CODE>bookmark</CODE> or <CODE>page</CODE>. Clicking one goes to its
+    target in the Listing (a data type is shown in the Data Type Manager). Links are colored by
+    type; a link whose target no longer exists is shown struck through in red, with the reason on
+    hover.</P>
+
+    <P>Type <CODE>[[</CODE> for completion: pick a type, then a target from the program, filtered
+    as you type. Up/Down choose, Enter or Tab accept, Escape closes the list, and Ctrl+Space opens
+    it anywhere.</P>
+
+    <P>From the Listing or Decompiler, right-click and choose <B>Add Knowledge Base Reference</B>
+    to link the address, function, symbol or data type under the cursor into the open page.
+    Renaming a function, symbol, data type or category updates the links that pointed at it.</P>
+
+    <H3><A name="Mentioned_Here"></A>Mentioned here</H3>
+
+    <P>Lists the pages that link to where the cursor is: the address itself, the function it's in,
+    or the data type under it.</P>
+
+    <H2><A name="Search"></A>Tags and Search</H2>
+
+    <P>Tags show under a page's title, each in its own color. Click <B>+ Tag</B> to add some
+    (comma-separated; existing tags complete as you type), hover a tag for its remove button, and
+    click a tag to list every page that has it.</P>
+
+    <P>The search box above the page list matches titles, text, tags and links;
+    <CODE>tag:name</CODE> (or <CODE>tag:"two words"</CODE>) keeps only pages with that tag, and the
+    drop-down keeps only pages with a given kind of link.</P>
+
+    <H2><A name="Sync"></A><A name="Sync_Folder"></A>Syncing with a Folder</H2>
+
+    <P><B>Sync Folder</B> keeps the pages in step with a folder of markdown files, such as an
+    Obsidian vault: one file per page, sub-pages in sub-folders. Edits on either side are picked
+    up; a page deleted in the panel moves its file to the folder's <CODE>.trash</CODE>.
+    <A name="Refresh"></A><B>Refresh</B> (F5) reloads from the program and the folder.</P>
+
+    <H2><A name="Keys"></A>Key Bindings</H2>
+
+    <P>These work while the panel has focus, and can be changed under
+    <B>Edit &rarr; Tool Options &rarr; Key Bindings</B>.</P>
+
+    <TABLE border="1" cellpadding="4">
+      <TR><TH>Default</TH><TH>Action</TH></TR>
+      <TR><TD>Ctrl+Shift+N</TD><TD>New Page</TD></TR>
+      <TR><TD>Ctrl+Alt+N</TD><TD>New Sub-Page</TD></TR>
+      <TR><TD>Ctrl+E</TD><TD>Edit the page, or finish editing</TD></TR>
+      <TR><TD>F2</TD><TD>Rename Page</TD></TR>
+      <TR><TD>Delete</TD><TD>Delete Page</TD></TR>
+      <TR><TD>F5</TD><TD>Refresh</TD></TR>
+    </TABLE>
+  </BODY>
+</HTML>

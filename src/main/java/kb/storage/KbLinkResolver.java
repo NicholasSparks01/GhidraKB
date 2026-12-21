@@ -15,6 +15,7 @@
  */
 package kb.storage;
 
+import docking.ComponentProvider;
 import ghidra.app.services.DataTypeManagerService;
 import ghidra.app.services.GoToService;
 import ghidra.framework.plugintool.PluginTool;
@@ -178,6 +179,10 @@ public class KbLinkResolver {
         }
     }
 
+    /** The Data Type Manager window's name, as DataTypeManagerPlugin
+     *  registers it. */
+    private static final String DATA_TYPE_MANAGER = "DataTypes Provider";
+
     private boolean showDataType(String path) {
         DataType dt = KbTargets.findDataType(program, path);
         if (dt == null) {
@@ -190,10 +195,15 @@ public class KbLinkResolver {
                     "Data Type Manager service is unavailable -- cannot navigate.");
             return false;
         }
-        svc.setDataTypeSelected(dt);
-        if (svc.isEditable(dt)) {
-            svc.edit(dt);
+        // Show and select it in the Data Type Manager -- which only selects
+        // while its window is showing -- rather than opening an editor: a
+        // link is for looking at the type, and an editor on a struct is a
+        // whole window to close again.
+        ComponentProvider manager = tool.getComponentProvider(DATA_TYPE_MANAGER);
+        if (manager != null) {
+            tool.showComponentProvider(manager, true);
         }
+        svc.setDataTypeSelected(dt);
         return true;
     }
 }

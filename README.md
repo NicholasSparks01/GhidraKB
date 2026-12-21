@@ -49,6 +49,10 @@ The panel follows Ghidra's theme (light or dark): the page list and the
 **Mentioned here** list on the left, the selected page on the right, and a
 status bar showing the page count and sync folder.
 
+Press **F1** in the panel (or on any of its toolbar buttons) for the
+built-in help, also listed under **Help -> Contents** as **Knowledge
+Base**.
+
 ## Pages
 
 - Pages form a tree. **New Page** in the toolbar adds a top-level page and

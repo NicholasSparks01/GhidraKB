@@ -73,7 +73,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         this.program = program;
 
         setIcon(KbIcons.PAGE_STACK);
-        setHelpLocation(new HelpLocation("KnowledgeBasePlugin", "KnowledgeBase_Overview"));
+        setHelpLocation(help("KnowledgeBase_Overview"));
         setDefaultWindowPosition(WindowPosition.RIGHT);
 
         initializeUI();
@@ -150,6 +150,11 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         mainPanel.add(statusBar, BorderLayout.SOUTH);
     }
 
+    /** A section of the help page (src/main/help/.../KnowledgeBase.html). */
+    private static HelpLocation help(String anchor) {
+        return new HelpLocation("KnowledgeBasePlugin", anchor);
+    }
+
     private void initializeActions() {
         String pageGroup = "1_page";
         String syncGroup = "2_sync";
@@ -164,6 +169,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         newPageAction.setDescription("Create a new top-level page");
         newPageAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_N,
                 DockingUtils.CONTROL_KEY_MODIFIER_MASK | InputEvent.SHIFT_DOWN_MASK));
+        newPageAction.setHelpLocation(help("New_Page"));
         addLocalAction(newPageAction);
 
         DockingAction newSubPageAction = new DockingAction("New Sub-Page", getOwner()) {
@@ -176,6 +182,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         newSubPageAction.setDescription("Create a sub-page under the selected page");
         newSubPageAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_N,
                 DockingUtils.CONTROL_KEY_MODIFIER_MASK | InputEvent.ALT_DOWN_MASK));
+        newSubPageAction.setHelpLocation(help("New_Sub_Page"));
         addLocalAction(newSubPageAction);
 
         DockingAction editAction = new DockingAction("Edit Page", getOwner()) {
@@ -186,6 +193,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         };
         editAction.setDescription("Start or finish editing the selected page");
         editAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_E, DockingUtils.CONTROL_KEY_MODIFIER_MASK));
+        editAction.setHelpLocation(help("Edit_Page"));
         addLocalAction(editAction);
 
         DockingAction renameAction = new DockingAction("Rename Page", getOwner()) {
@@ -198,6 +206,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
                 new ToolBarData(ResourceManager.loadImage("images/textfield_rename.png"), pageGroup));
         renameAction.setDescription("Rename the selected page");
         renameAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_F2, 0));
+        renameAction.setHelpLocation(help("Rename_Page"));
         addLocalAction(renameAction);
 
         DockingAction deleteAction = new DockingAction("Delete Page", getOwner()) {
@@ -209,6 +218,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         deleteAction.setToolBarData(new ToolBarData(Icons.DELETE_ICON, pageGroup));
         deleteAction.setDescription("Delete the selected page (and its sub-pages)");
         deleteAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_DELETE, 0));
+        deleteAction.setHelpLocation(help("Delete_Page"));
         addLocalAction(deleteAction);
 
         DockingAction syncFolderAction = new DockingAction("Sync Folder", getOwner()) {
@@ -221,6 +231,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
                 new ToolBarData(ResourceManager.loadImage("images/sync_enabled.png"), syncGroup));
         syncFolderAction.setDescription(
                 "Sync this Knowledge Base with a folder of markdown files (e.g. an Obsidian vault)");
+        syncFolderAction.setHelpLocation(help("Sync_Folder"));
         addLocalAction(syncFolderAction);
 
         DockingAction refreshAction = new DockingAction("Refresh", getOwner()) {
@@ -232,6 +243,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         refreshAction.setToolBarData(new ToolBarData(Icons.REFRESH_ICON, syncGroup));
         refreshAction.setDescription("Reload pages from the program (and the sync folder)");
         refreshAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_F5, 0));
+        refreshAction.setHelpLocation(help("Refresh"));
         addLocalAction(refreshAction);
 
         // Keyboard-only editing shortcuts -- no toolbar/menu presence, just
@@ -246,6 +258,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         };
         boldAction.setDescription("Wrap the selection in the editor with **bold**");
         boldAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_B, DockingUtils.CONTROL_KEY_MODIFIER_MASK));
+        boldAction.setHelpLocation(help("Writing"));
         addLocalAction(boldAction);
 
         DockingAction italicAction = new DockingAction("Italic", getOwner()) {
@@ -256,6 +269,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         };
         italicAction.setDescription("Wrap the selection in the editor with *italics*");
         italicAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_I, DockingUtils.CONTROL_KEY_MODIFIER_MASK));
+        italicAction.setHelpLocation(help("Writing"));
         addLocalAction(italicAction);
 
         DockingAction insertReferenceAction = new DockingAction("Insert Reference", getOwner()) {
@@ -268,6 +282,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
                 "Open the Insert Reference menu (address/function/bookmark/symbol/data type/page) at the cursor");
         insertReferenceAction.setKeyBindingData(
                 new KeyBindingData(KeyEvent.VK_K, DockingUtils.CONTROL_KEY_MODIFIER_MASK));
+        insertReferenceAction.setHelpLocation(help("Links"));
         addLocalAction(insertReferenceAction);
     }
 

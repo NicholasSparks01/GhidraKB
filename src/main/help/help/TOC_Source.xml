@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='ISO-8859-1' ?>
+<!-- Adds the Knowledge Base to Ghidra's help Table of Contents. -->
+<tocroot>
+	<tocref id="Ghidra Functionality">
+		<tocdef id="Knowledge Base" text="Knowledge Base" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html">
+			<tocdef id="Knowledge Base Pages" text="Pages" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Pages" />
+			<tocdef id="Knowledge Base Writing" text="Writing" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Writing" />
+			<tocdef id="Knowledge Base Links" text="Links" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Links" />
+			<tocdef id="Knowledge Base Tags and Search" text="Tags and Search" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Search" />
+			<tocdef id="Knowledge Base Sync" text="Syncing with a Folder" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Sync" />
+		</tocdef>
+	</tocref>
+</tocroot>
