@@ -116,7 +116,10 @@ jobs:
 
       - name: Report skipped release
         if: steps.plan.outputs.release != 'true'
-        run: echo "No release: ${{ steps.plan.outputs.reason }}" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          REASON: ${{ steps.plan.outputs.reason }}
+        run: |
+          echo "No release: $REASON" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Download built extension
         if: steps.plan.outputs.release == 'true'
