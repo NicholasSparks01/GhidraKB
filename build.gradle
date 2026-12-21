@@ -8,6 +8,24 @@ if (ghidraInstallDir == null || ghidraInstallDir.isEmpty()) {
 apply from: new File(ghidraInstallDir, "support/buildExtension.gradle")
 
 // ---------------------------------------------------------------------------
+// Keep repo-only files out of the extension zip.
+//
+// Ghidra's buildExtension copies every file in the project folder that its
+// own (fixed) exclude list doesn't name. These add to that list: CI and
+// contributor files, editor/agent settings (.claude/settings.local.json is
+// personal and must never ship), and leftover Gradle wrapper folders. README
+// and LICENSE stay in the zip on purpose.
+tasks.named('buildExtension') {
+    exclude '.claude/**'
+    exclude '.github/**'
+    exclude '.idea/**'
+    exclude '*.iml'
+    exclude 'CONTRIBUTING.md'
+    exclude 'gradle.properties'
+    exclude 'gradle/**'
+}
+
+// ---------------------------------------------------------------------------
 // Unit tests.
 //
 // Ghidra release distributions strip their test jars, so JUnit is pulled from
