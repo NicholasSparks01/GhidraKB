@@ -15,7 +15,7 @@ Program you care about before trying a new version. Page storage is
 forward/backward-compatible and covered by unit tests, so upgrades aren't
 expected to lose data -- but "beta" still means verify on a copy first.
 
-Built and tested against **Ghidra 12.1.2 (PUBLIC)**. Extensions are
+Built and tested against **Ghidra 12.1.3 (PUBLIC)**. Extensions are
 version-locked, so build from source (below) against your own install if
 you're on a different release.
 
