@@ -42,24 +42,43 @@ Install the resulting zip from `dist/` via **File -> Install Extensions**
 ## Getting started
 
 Opening a Program shows the **Knowledge Base** panel, docked on the right
-by default. Right-click in the (empty) tree and choose **Create New
-Note** to create your first page -- everything else below builds on that.
+by default. Click **New Page** in its toolbar to create your first page --
+everything else below builds on that.
+
+The panel follows Ghidra's theme (light or dark): the page list and the
+**Mentioned here** list on the left, the selected page on the right, and a
+status bar showing the page count and sync folder.
 
 ## Pages
 
-- Pages form a tree. Right-click a page (or empty space/the root) and
-  choose **Create New Note** to add a top-level page; **New Sub-Page** in
-  the toolbar adds a child of whatever's selected.
+- Pages form a tree. **New Page** in the toolbar adds a top-level page and
+  **New Sub-Page** a child of the selected one; right-clicking a page (or
+  empty space) and choosing **Create New Note** does the same.
 - Drag a page onto another to nest it, or drop it between siblings to
   reorder.
 - **Rename** and **Delete** act on the selected page (a page with
   sub-pages has to be emptied first).
-- Every page shows who last edited it and when, under the breadcrumb.
+- Every page shows its place in the tree, its title, and who last edited
+  it and when.
+
+Toolbar actions have key bindings (when the panel has focus), all
+rebindable under **Edit -> Tool Options -> Key Bindings**:
+
+| Default | Action |
+|---|---|
+| Ctrl+Shift+N | New Page |
+| Ctrl+Alt+N | New Sub-Page |
+| Ctrl+E | Edit the page / finish editing |
+| F2 | Rename Page |
+| Delete | Delete Page |
+| F5 | Refresh |
 
 ## Writing
 
-Double-click a page to start editing. Changes
-autosave as you type, and clicking away commits and re-renders. Supported
+Double-click a page (or press **Edit**) to start editing. Changes autosave
+as you type; **Done**, or clicking away, commits and re-renders. While
+editing, **Preview** shows the rendered page beside the editor, updating as
+you type (the choice is remembered). Supported
 markdown: `#`/`##`/`###` headings, `**bold**`, `*italic*`, `` `code` ``,
 fenced ` ``` ` blocks, `- `/`1. ` lists, `> ` quotes, `---` rules.
 
@@ -136,14 +155,16 @@ leave the editor.
 ## Tags
 
 Freeform tags (triage status, topic, whatever) show as chips under the
-title. Click **+** to add one or several (comma-separated); hover a chip
-for an **x** to remove it.
+title, each in its own color (the same tag is always the same color).
+Click **+ Tag** to add one or several (comma-separated); existing tags are
+completed as you type. Click a tag to list every page with it; hover a
+chip for an **x** to remove it.
 
 ## Search
 
-The filter box above the tree matches titles, body text, and link
-targets/labels as you type; the dropdown next to it restricts by
-reference type. Matches are shown in full color, with ancestor context
+The search box above the tree matches titles, body text, tags, and link
+targets/labels as you type; `tag:name` (or `tag:"two words"`) keeps only
+pages with that tag. The dropdown next to it restricts by link type. Matches are shown in full color, with ancestor context
 grayed out.
 
 ## Syncing with a markdown folder

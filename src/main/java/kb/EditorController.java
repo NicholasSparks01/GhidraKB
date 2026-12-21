@@ -22,26 +22,32 @@ import kb.model.PageLinks;
 import kb.links.LinkCompletion;
 import kb.storage.LinkChecker;
 import kb.ui.LinkCompletionPopup;
+import kb.ui.KbIcons;
+import kb.ui.KbTheme;
 import kb.ui.MarkdownRenderer;
 import kb.ui.TagsPanel;
 
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
+import javax.swing.JButton;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JToggleButton;
+import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.text.BadLocationException;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.Color;
+import java.awt.Component;
 import java.awt.Font;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
@@ -105,22 +111,37 @@ public class EditorController {
 
         /** The completion popup closed. */
         void linkSuggestionsDone();
+
+        /** A tag chip was clicked: show the pages with this tag. */
+        void onTagClicked(String tag);
     }
 
     private static final String VIEW_CARD = "view";
     private static final String EDIT_CARD = "edit";
-    private static final DateFormat LAST_MODIFIED_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+    private static final DateFormat LAST_MODIFIED_FORMAT = new SimpleDateFormat("MMM d, yyyy 'at' HH:mm");
+    private static final String PREVIEW_PREF = "KnowledgeBase.livePreview";
+    private static final int PREVIEW_DELAY_MS = 250;
 
     private final Listener listener;
     private final MarkdownRenderer renderer = new MarkdownRenderer();
 
     private JPanel component;
+    private JPanel headerPanel;
     private JLabel breadcrumbLabel;
+    private JLabel titleLabel;
     private JLabel lastModifiedLabel;
     private TagsPanel tagsPanel;
+    private JButton editButton;
+    private JToggleButton previewButton;
     private JEditorPane viewerPane;
     private JScrollPane viewerScroll;
     private JTextArea editorArea;
+    private JScrollPane editorScroll;
+    private JEditorPane previewPane;
+    private JScrollPane previewScroll;
+    private JSplitPane editSplit;
+    private Timer previewTimer;
+    private String shownMessage;
     private LinkCompletionPopup linkCompletion;
     private JPopupMenu insertReferenceMenu;
     private JPanel contentCardPanel;
@@ -154,8 +175,12 @@ public class EditorController {
      *  the editor stays open with its text untouched. */
     public void showPage(KbPage page, List<KbPage> allPages) {
         breadcrumbLabel.setText(buildBreadcrumb(page, allPages));
+        titleLabel.setText(page.getTitle());
         lastModifiedLabel.setText(buildLastModifiedText(page));
+        tagsPanel.setKnownTags(allTags(allPages));
         tagsPanel.setTags(page.getTags());
+        setHeaderVisible(true);
+        shownMessage = null;
         shownPage = page;
         shownAllPages = allPages;
         renderViewer();
@@ -166,6 +191,14 @@ public class EditorController {
         // Switching to a different page: the caller has already flushed the
         // editor (see PageController.closeEditor).
         exitEditMode();
+    }
+
+    private static List<String> allTags(List<KbPage> pages) {
+        java.util.TreeSet<String> tags = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (KbPage p : pages) {
+            tags.addAll(p.getTags());
+        }
+        return List.copyOf(tags);
     }
 
     private void renderViewer() {
@@ -218,7 +251,7 @@ public class EditorController {
         for (KbPage source : sources) {
             String href = "kb://page/"
                     + URLEncoder.encode(source.getId(), StandardCharsets.UTF_8);
-            sb.append("<li><a class='kb-link' href='").append(href).append("'>")
+            sb.append("<li><a class='kb-page' href='").append(href).append("'>")
                     .append(escapeHtml(source.getTitle())).append("</a></li>");
         }
         sb.append("</ul></div>");
@@ -232,16 +265,54 @@ public class EditorController {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
+    /** Shows a message instead of a page. The text before the first blank
+     *  line is its title; anything after is a hint under it. */
     public void showEmptyState(String message) {
         shownPage = null;
         linkChecker = null;
         shownBrokenLinks = Set.of();
+        shownMessage = message;
         breadcrumbLabel.setText(" ");
+        titleLabel.setText(" ");
         lastModifiedLabel.setText(" ");
         tagsPanel.setTags(List.of());
-        viewerPane.setText("<html><body style='font-family:sans-serif;color:#666;padding:12px;'>"
-                + message.replace("\n", "<br>") + "</body></html>");
+        setHeaderVisible(false);
+        renderMessage();
         exitEditMode();
+    }
+
+    private void renderMessage() {
+        int split = shownMessage.indexOf("\n\n");
+        String title = split < 0 ? shownMessage : shownMessage.substring(0, split);
+        String hint = split < 0 ? null : shownMessage.substring(split + 2);
+        viewerPane.setText(renderer.renderMessage(title, hint));
+    }
+
+    private void setHeaderVisible(boolean visible) {
+        headerPanel.setVisible(visible);
+    }
+
+    /** The theme changed: re-render with its colors (painted parts --
+     *  icons, chips -- pick them up on their own). */
+    private void onThemeChanged() {
+        applyThemeColors();
+        if (shownPage != null) {
+            renderViewer();
+            if (isEditing()) {
+                renderPreview();
+            }
+        } else if (shownMessage != null) {
+            renderMessage();
+        }
+    }
+
+    private void applyThemeColors() {
+        breadcrumbLabel.setForeground(KbTheme.muted());
+        lastModifiedLabel.setForeground(KbTheme.muted());
+        titleLabel.setForeground(KbTheme.foreground());
+        headerPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, KbTheme.border()),
+                BorderFactory.createEmptyBorder(10, 14, 8, 10)));
     }
 
     /** Opens the editor on a page. A no-op if that page is already open in
@@ -255,6 +326,8 @@ public class EditorController {
         setEditorText(page.getMarkdownBody() == null ? "" : page.getMarkdownBody());
         editorArea.setCaretPosition(0);
         showCard(EDIT_CARD);
+        updateEditControls();
+        renderPreview();
         editorArea.requestFocusInWindow();
     }
 
@@ -264,7 +337,74 @@ public class EditorController {
     public void exitEditMode() {
         editingPageId = null;
         setEditorText("");
+        previewTimer.stop();
         showCard(VIEW_CARD);
+        updateEditControls();
+    }
+
+    private void updateEditControls() {
+        boolean editing = isEditing();
+        editButton.setText(editing ? "Done" : "Edit");
+        editButton.setIcon(editing ? KbIcons.DONE : KbIcons.EDIT);
+        editButton.setToolTipText(editing ? "Finish editing and show the rendered page"
+                : "Edit this page (or double-click it)");
+        previewButton.setVisible(editing);
+        layoutEditCard();
+    }
+
+    // ----------------------------------------------------------------
+    // Live preview: the rendered page beside the editor, updated a moment
+    // after typing pauses.
+    // ----------------------------------------------------------------
+
+    private void layoutEditCard() {
+        boolean show = isEditing() && previewButton.isSelected();
+        if (show && previewScroll.getParent() != editSplit) {
+            editSplit.setRightComponent(previewScroll);
+            editSplit.setDividerSize(UIManagerInt("SplitPane.dividerSize", 7));
+            javax.swing.SwingUtilities.invokeLater(() -> editSplit.setDividerLocation(0.5));
+        } else if (!show && previewScroll.getParent() == editSplit) {
+            editSplit.remove(previewScroll);
+            editSplit.setDividerSize(0);
+        }
+    }
+
+    private static int UIManagerInt(String key, int fallback) {
+        Object v = javax.swing.UIManager.get(key);
+        return v instanceof Integer i ? i : fallback;
+    }
+
+    private void renderPreview() {
+        if (!isEditing() || !previewButton.isSelected() || shownPage == null) {
+            return;
+        }
+        // Keep the reader's place: restore the same relative scroll position.
+        javax.swing.JScrollBar bar = previewScroll.getVerticalScrollBar();
+        int range = bar.getMaximum() - bar.getVisibleAmount();
+        double ratio = range <= 0 ? 0 : bar.getValue() / (double) range;
+        previewPane.setText(renderer.render(editorArea.getText(), null, linkChecker));
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            int r = bar.getMaximum() - bar.getVisibleAmount();
+            bar.setValue((int) Math.round(ratio * Math.max(0, r)));
+        });
+    }
+
+    private static boolean previewPreference() {
+        try {
+            String v = ghidra.framework.preferences.Preferences.getProperty(PREVIEW_PREF);
+            return v == null || Boolean.parseBoolean(v);
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private static void savePreviewPreference(boolean on) {
+        try {
+            ghidra.framework.preferences.Preferences.setProperty(PREVIEW_PREF, Boolean.toString(on));
+            ghidra.framework.preferences.Preferences.store();
+        } catch (Throwable t) {
+            // Not fatal: the choice just isn't remembered.
+        }
     }
 
     /** Replaces the open editor's text (e.g. after an undo changed the page
@@ -407,6 +547,9 @@ public class EditorController {
     private void fireContentChanged() {
         if (!settingTextProgrammatically && isEditing()) {
             listener.onContentChanged(editorArea.getText());
+            if (previewButton.isSelected()) {
+                previewTimer.restart();
+            }
         }
     }
 
@@ -417,25 +560,26 @@ public class EditorController {
     private String buildLastModifiedText(KbPage page) {
         String who = page.getLastModifiedBy() == null ? "unknown" : page.getLastModifiedBy();
         if (page.getLastModifiedAt() <= 0) {
-            return "Last edited by " + who;
+            return "Edited by " + who;
         }
         String when = LAST_MODIFIED_FORMAT.format(new Date(page.getLastModifiedAt()));
-        return "Last edited by " + who + " on " + when;
+        return "Edited by " + who + "  \u00b7  " + when;
     }
 
+    /** "Knowledge Base › Parent › ..." -- the page's ancestors; its own
+     *  title is the heading under it. */
     private String buildBreadcrumb(KbPage page, List<KbPage> allPages) {
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = new StringBuilder("Knowledge Base");
         Deque<String> chain = new ArrayDeque<>();
-        KbPage current = page;
         Map<String, KbPage> byId = KbPage.indexById(allPages);
+        KbPage current = page.isRoot() ? null : byId.get(page.getParentId());
         int guard = 0;
         while (current != null && guard++ < 50) {
             chain.push(current.getTitle());
             current = current.isRoot() ? null : byId.get(current.getParentId());
         }
-        sb.append("Knowledge Base");
         for (String title : chain) {
-            sb.append("  ›  ").append(title);
+            sb.append("  \u203a  ").append(title);
         }
         return sb.toString();
     }
@@ -495,13 +639,14 @@ public class EditorController {
 
     private void build() {
         breadcrumbLabel = new JLabel(" ");
-        breadcrumbLabel.setBorder(BorderFactory.createEmptyBorder(4, 8, 0, 8));
-        breadcrumbLabel.setFont(breadcrumbLabel.getFont().deriveFont(Font.ITALIC));
+        breadcrumbLabel.setFont(KbTheme.uiFont().deriveFont(Font.PLAIN, KbTheme.uiFont().getSize2D() - 1f));
+
+        titleLabel = new JLabel(" ");
+        titleLabel.setFont(KbTheme.uiFont().deriveFont(Font.BOLD, KbTheme.uiFont().getSize2D() + 5f));
+        titleLabel.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
 
         lastModifiedLabel = new JLabel(" ");
-        lastModifiedLabel.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
-        lastModifiedLabel.setFont(lastModifiedLabel.getFont().deriveFont(Font.PLAIN, 11f));
-        lastModifiedLabel.setForeground(Color.GRAY);
+        lastModifiedLabel.setFont(KbTheme.uiFont().deriveFont(Font.PLAIN, KbTheme.uiFont().getSize2D() - 1f));
 
         tagsPanel = new TagsPanel(new TagsPanel.Listener() {
             @Override
@@ -513,14 +658,55 @@ public class EditorController {
             public void onRemoveTag(String tag) {
                 listener.onRemoveTag(tag);
             }
-        });
-        tagsPanel.setBorder(BorderFactory.createEmptyBorder(2, 6, 4, 6));
 
-        JPanel headerPanel = new JPanel();
-        headerPanel.setLayout(new BoxLayout(headerPanel, BoxLayout.Y_AXIS));
-        headerPanel.add(breadcrumbLabel);
-        headerPanel.add(lastModifiedLabel);
-        headerPanel.add(tagsPanel);
+            @Override
+            public void onTagClicked(String tag) {
+                listener.onTagClicked(tag);
+            }
+        });
+
+        JPanel textColumn = new JPanel();
+        textColumn.setOpaque(false);
+        textColumn.setLayout(new BoxLayout(textColumn, BoxLayout.Y_AXIS));
+        for (JComponent c : new JComponent[] { breadcrumbLabel, titleLabel, lastModifiedLabel, tagsPanel }) {
+            c.setAlignmentX(Component.LEFT_ALIGNMENT);
+            textColumn.add(c);
+        }
+        textColumn.add(javax.swing.Box.createVerticalStrut(0));
+
+        // Header buttons never take focus: clicking "Done" must not first
+        // fire the editor's focus-lost commit.
+        editButton = new JButton("Edit", KbIcons.EDIT);
+        editButton.setFocusable(false);
+        editButton.putClientProperty("JButton.buttonType", "toolBarButton");
+        editButton.addActionListener(e -> {
+            if (isEditing()) {
+                listener.onEditorFocusLost();
+            } else {
+                listener.onEditRequested();
+            }
+        });
+        previewButton = new JToggleButton("Preview", KbIcons.PREVIEW, previewPreference());
+        previewButton.setFocusable(false);
+        previewButton.putClientProperty("JButton.buttonType", "toolBarButton");
+        previewButton.setToolTipText("Show the rendered page beside the editor while you type");
+        previewButton.addActionListener(e -> {
+            savePreviewPreference(previewButton.isSelected());
+            layoutEditCard();
+            renderPreview();
+        });
+
+        JPanel buttons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 2, 0));
+        buttons.setOpaque(false);
+        buttons.add(previewButton);
+        buttons.add(editButton);
+        JPanel buttonColumn = new JPanel(new BorderLayout());
+        buttonColumn.setOpaque(false);
+        buttonColumn.add(buttons, BorderLayout.NORTH);
+
+        headerPanel = new JPanel(new BorderLayout(8, 0));
+        headerPanel.add(textColumn, BorderLayout.CENTER);
+        headerPanel.add(buttonColumn, BorderLayout.EAST);
 
         viewerPane = new JEditorPane();
         viewerPane.setContentType("text/html");
@@ -535,11 +721,14 @@ public class EditorController {
             }
         });
         viewerScroll = new JScrollPane(viewerPane);
+        viewerScroll.setBorder(BorderFactory.createEmptyBorder());
 
         editorArea = new JTextArea();
         editorArea.setLineWrap(true);
         editorArea.setWrapStyleWord(true);
-        editorArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        editorArea.setFont(KbTheme.monoFont());
+        editorArea.setMargin(new java.awt.Insets(10, 12, 10, 12));
+        editorArea.setTabSize(4);
         buildInsertReferenceMenu();
         linkCompletion = new LinkCompletionPopup(editorArea, new LinkCompletionPopup.Source() {
             @Override
@@ -590,15 +779,40 @@ public class EditorController {
                 fireContentChanged();
             }
         });
-        JScrollPane editorScroll = new JScrollPane(editorArea);
+        editorScroll = new JScrollPane(editorArea);
+        editorScroll.setBorder(BorderFactory.createEmptyBorder());
+
+        // The preview can't take focus, so clicking it (e.g. to follow a
+        // link) never commits and closes the editor.
+        previewPane = new JEditorPane();
+        previewPane.setContentType("text/html");
+        previewPane.setEditable(false);
+        previewPane.setFocusable(false);
+        previewPane.addHyperlinkListener(this::onHyperlinkEvent);
+        previewScroll = new JScrollPane(previewPane);
+        previewScroll.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, KbTheme.border()));
+        previewTimer = new Timer(PREVIEW_DELAY_MS, e -> renderPreview());
+        previewTimer.setRepeats(false);
+
+        editSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT);
+        editSplit.setLeftComponent(editorScroll);
+        editSplit.setResizeWeight(0.5);
+        editSplit.setBorder(BorderFactory.createEmptyBorder());
+        editSplit.setDividerSize(0);
 
         contentCardPanel = new JPanel(new CardLayout());
         contentCardPanel.add(viewerScroll, VIEW_CARD);
-        contentCardPanel.add(editorScroll, EDIT_CARD);
+        contentCardPanel.add(editSplit, EDIT_CARD);
 
         component = new JPanel(new BorderLayout());
         component.add(headerPanel, BorderLayout.NORTH);
         component.add(contentCardPanel, BorderLayout.CENTER);
-        component.setBorder(BorderFactory.createTitledBorder("Page"));
+        applyThemeColors();
+        updateEditControls();
+        try {
+            generic.theme.Gui.addThemeListener(e -> javax.swing.SwingUtilities.invokeLater(this::onThemeChanged));
+        } catch (Throwable t) {
+            // No Ghidra theme manager (unit tests): nothing to follow.
+        }
     }
 }

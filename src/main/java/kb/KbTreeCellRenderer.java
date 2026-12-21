@@ -16,12 +16,13 @@
 package kb;
 
 import kb.model.KbPage;
-import resources.Icons;
+import kb.ui.KbIcons;
+import kb.ui.KbTheme;
 
+import javax.swing.BorderFactory;
 import javax.swing.JTree;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
-import java.awt.Color;
 import java.awt.Component;
 import java.util.Set;
 
@@ -48,27 +49,32 @@ public class KbTreeCellRenderer extends DefaultTreeCellRenderer {
             boolean selected, boolean expanded, boolean leaf, int row, boolean hasFocus) {
 
         super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus);
+        setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 6));
+        setIconTextGap(6);
 
-        if (value instanceof DefaultMutableTreeNode) {
-            Object userObj = ((DefaultMutableTreeNode) value).getUserObject();
-            if (userObj instanceof KbPage) {
-                KbPage page = (KbPage) userObj;
-                setText(page.getTitle());
-                setIcon(Icons.INFO_ICON);
-                setToolTipText("Last edited by " + page.getLastModifiedBy());
-                if (!selected && matchedPageIds != null && !matchedPageIds.contains(page.getId())) {
-                    setForeground(Color.GRAY);
-                }
-                return this;
+        if (value instanceof DefaultMutableTreeNode node && node.getUserObject() instanceof KbPage page) {
+            setText(page.getTitle());
+            setIcon(node.getChildCount() > 0 ? KbIcons.PAGE_STACK : KbIcons.PAGE);
+            StringBuilder tip = new StringBuilder("<html><b>").append(escape(page.getTitle())).append("</b>");
+            if (page.getLastModifiedBy() != null) {
+                tip.append("<br>Edited by ").append(escape(page.getLastModifiedBy()));
             }
-            if ("Knowledge Base".equals(userObj)) {
-                setText("Knowledge Base");
-                setIcon(Icons.OPEN_FOLDER_ICON);
-                setToolTipText(null);
-                return this;
+            if (!page.getTags().isEmpty()) {
+                tip.append("<br>Tags: ").append(escape(String.join(", ", page.getTags())));
             }
+            setToolTipText(tip.append("</html>").toString());
+            if (!selected && matchedPageIds != null && !matchedPageIds.contains(page.getId())) {
+                setForeground(KbTheme.muted());
+            }
+            return this;
         }
+        setText(String.valueOf(value instanceof DefaultMutableTreeNode n ? n.getUserObject() : value));
+        setIcon(null);
         setToolTipText(null);
         return this;
+    }
+
+    private static String escape(String s) {
+        return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }

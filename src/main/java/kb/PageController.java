@@ -40,6 +40,7 @@ import kb.sync.ExternalPage;
 import kb.sync.MarkdownSyncEngine;
 import kb.ui.KbPageTransferHandler;
 import kb.ui.MentionsPanel;
+import kb.ui.StatusBar;
 
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
@@ -67,6 +68,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
      *  fraction of a second of typing. */
     private static final int AUTOSAVE_DELAY_MS = 700;
 
+    private static final String NO_PROGRAM =
+            "No program open\n\nOpen a program in the CodeBrowser to see its Knowledge Base.";
+
     private final PluginTool tool;
     private final Component dialogParent;
     // Not final: TreeController/EditorController NEED this controller as
@@ -76,6 +80,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     private TreeController treeController;
     private EditorController editorController;
     private MentionsController mentionsController;
+    private StatusBar statusBar;
 
     private Program program;
     private SyncService syncService;
@@ -112,10 +117,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     }
 
     void wire(TreeController treeController, EditorController editorController,
-            MentionsController mentionsController) {
+            MentionsController mentionsController, StatusBar statusBar) {
         this.treeController = treeController;
         this.editorController = editorController;
         this.mentionsController = mentionsController;
+        this.statusBar = statusBar;
     }
 
     // -------------------------------
@@ -241,7 +247,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         this.syncService = null;
         allPages = List.of();
         treeController.clear();
-        editorController.showEmptyState("No program is open.");
+        statusBar.setNoProgram();
+        editorController.showEmptyState(NO_PROGRAM);
     }
 
     /** Reloads pages from the program (running a sync reconcile first, if
@@ -251,7 +258,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
      *  page that's currently open). */
     void refresh() {
         if (program == null) {
-            editorController.showEmptyState("No program is open.");
+            statusBar.setNoProgram();
+            editorController.showEmptyState(NO_PROGRAM);
             return;
         }
 
@@ -269,13 +277,15 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         allPages = new PageService(program).loadAll();
         treeController.setPages(allPages);
         mentionsController.pagesChanged(allPages);
+        statusBar.setPageCount(allPages.size());
+        statusBar.setSyncFolder(syncService.isConfigured() ? syncService.getFolderPath() : null);
 
         if (allPages.isEmpty()) {
             editorController.showEmptyState(
-                    "This Knowledge Base is empty.\n\nRight-click in the tree above and choose "
-                            + "\"Create New Note\" to create the first page.");
+                    "Start your Knowledge Base\n\nCreate the first page with the New Page button above,"
+                            + "\nor right-click in the page list.");
         } else if (previouslySelectedId == null) {
-            editorController.showEmptyState("Select a page on the left, or create a new one.");
+            editorController.showEmptyState("No page selected\n\nPick a page on the left, or create a new one.");
         } else if (allPages.stream().anyMatch(p -> p.getId().equals(previouslySelectedId))) {
             // selectedPage is otherwise a stale snapshot from the load
             // before this one -- re-selecting re-fires the tree selection
@@ -283,7 +293,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             // from the freshly-loaded data.
             treeController.selectPage(previouslySelectedId);
         } else {
-            editorController.showEmptyState("This page is no longer available.\n\nSelect another page on the left.");
+            editorController.showEmptyState("This page no longer exists\n\nIt was deleted or undone. Pick another page on the left.");
         }
     }
 
@@ -341,6 +351,15 @@ public class PageController implements TreeController.SelectionListener, KbPageT
 
         refresh();
         treeController.selectPage(selected.getId());
+    }
+
+    /** Ctrl+E: start editing the selected page, or finish editing it. */
+    public void toggleEditMode() {
+        if (editorController.isEditing()) {
+            onEditorFocusLost();
+        } else {
+            enterEditMode();
+        }
     }
 
     public void enterEditMode() {
@@ -596,6 +615,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (loc != null && loc.getProgram() == program && loc.getAddress() != null) {
             cursorAddress = loc.getAddress();
         }
+    }
+
+    @Override
+    public void onTagClicked(String tag) {
+        treeController.filterByTag(tag);
     }
 
     @Override

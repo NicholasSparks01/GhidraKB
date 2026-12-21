@@ -36,6 +36,7 @@ where a subtle bug would silently corrupt or drop a user's notes:
 - `kb.mentions.MentionIndex` -- which pages the "Mentioned here" panel lists
   for a cursor location, and in what order
 - `kb.links.LinkRewriter` -- rewriting link targets after a rename
+- `kb.ui.PageQuery` -- parsing the tree's search box (`tag:` terms)
 - `kb.links.LinkCompletion` -- what `[[` completion offers at the caret, its
   ranking, and the edit accepting a suggestion makes
 - `kb.ui.MarkdownRenderer` -- markdown-to-HTML, including HTML escaping

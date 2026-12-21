@@ -103,7 +103,7 @@ public final class LinkCompletionPopup {
                 Candidate c = (Candidate) value;
                 String text = "<html>" + escape(c.insert())
                         + (c.detail() == null || c.detail().isEmpty() ? ""
-                                : " <font color='gray'>&nbsp;" + escape(c.detail()) + "</font>")
+                                : " <font color='" + KbTheme.hex(KbTheme.muted()) + "'>&nbsp;" + escape(c.detail()) + "</font>")
                         + "</html>";
                 return super.getListCellRendererComponent(l, text, index, isSelected, cellHasFocus);
             }

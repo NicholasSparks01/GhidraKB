@@ -41,9 +41,10 @@ import java.util.regex.Pattern;
  *   - item / * item       bullet lists
  *   1. item                numbered lists
  *   > quote               blockquote
- *   [[type:target|label]] kb-links (rendered as <a href="kb://type/target">,
- *                         with the target URL-encoded; links the caller
- *                         reports as broken get class 'kb-link-broken')
+ *   [[type:target|label]] kb-links (rendered as <a href="kb://type/target">
+ *                         with class 'kb-<type>', the target URL-encoded;
+ *                         links the caller reports as broken get class
+ *                         'kb-link-broken')
  *   blank-line-separated   paragraphs
  *
  * This is intentionally not a complete CommonMark implementation -- it
@@ -89,7 +90,7 @@ public class MarkdownRenderer {
     private String renderWithCurrentCheck(String markdown, String appendedHtml) {
         String content;
         if (markdown == null || markdown.isEmpty()) {
-            content = "<p class='empty-page'><i>(empty page -- double-click to start writing)</i></p>";
+            content = "<p class='empty-page'>This page is empty. Double-click it, or press Edit, to start writing.</p>";
         } else {
             content = renderBody(markdown);
         }
@@ -248,10 +249,10 @@ public class MarkdownRenderer {
             sb.append(escaped, last, m.start());
             String type = m.group(1);
             String target = m.group(2);
-            String label = m.group(3) != null ? m.group(3) : (type + ": " + target);
+            String label = m.group(3) != null ? m.group(3) : defaultLabel(type, target);
             String rawTarget = unescapeHtml(target);
             sb.append("<a class='")
-                .append(isBrokenLink(type, rawTarget) ? "kb-link-broken" : "kb-link")
+                .append(isBrokenLink(type, rawTarget) ? "kb-link-broken" : "kb-" + type.toLowerCase(Locale.ROOT))
                 .append("' href='kb://")
                 .append(type)
                 .append("/")
@@ -266,9 +267,21 @@ public class MarkdownRenderer {
 
         result = result.replaceAll("\\*\\*([^*]+)\\*\\*", "<b>$1</b>");
         result = result.replaceAll("(?<!\\*)\\*([^*]+)\\*(?!\\*)", "<i>$1</i>");
-        result = result.replaceAll("`([^`]+)`",
-                "<code style='background:#f0f0f0;'>$1</code>");
+        result = result.replaceAll("`([^`]+)`", "<code>$1</code>");
         return result;
+    }
+
+    /** What an unlabelled link shows: its target, with a data type path
+     *  shortened to the type's name (the tooltip has the full target). */
+    private static String defaultLabel(String type, String escapedTarget) {
+        String t = escapedTarget.trim();
+        if (type.equalsIgnoreCase("datatype")) {
+            int slash = t.lastIndexOf('/');
+            if (slash >= 0 && slash < t.length() - 1) {
+                return t.substring(slash + 1);
+            }
+        }
+        return t;
     }
 
     private boolean isBrokenLink(String type, String rawTarget) {
@@ -291,189 +304,86 @@ public class MarkdownRenderer {
                 .replace(">", "&gt;");
     }
 
+    /** A centered message page (no page selected, empty KB...) in the
+     *  same theme as rendered pages. */
+    public String renderMessage(String title, String hint) {
+        String body = "<div class='message'><p class='message-title'>" + escapeHtml(title == null ? "" : title)
+                + "</p>" + (hint == null || hint.isEmpty() ? ""
+                        : "<p class='message-hint'>" + escapeHtml(hint).replace("\n", "<br>") + "</p>")
+                + "</div>";
+        return buildPage(body);
+    }
+
+    /** Wraps rendered content in a page whose stylesheet is built from the
+     *  current Ghidra theme (see {@link KbTheme}), so pages match light and
+     *  dark themes. Swing's HTML renderer understands only a subset of
+     *  CSS 1 -- no rounded corners or line-height -- so the styling stays
+     *  within what it actually draws. */
     private String buildPage(String content) {
-        return """
-    <html>
-    <head>
-    <style>
-    body {
-        margin: 0;
-        padding: 0;
-        background: #1a1a1a;
-        color: #d4d4d4;
-        font-family: "Segoe UI", Arial, sans-serif;
-        font-size: 12px;
-        line-height: 1.65;
+        return "<html><head><style>" + stylesheet() + "</style></head><body><div class='container'>"
+                + content + "</div></body></html>";
     }
 
-    .container {
-        max-width: 1100px;
-        margin: 0 auto;
-        padding: 20px;
-    }
-
-    /* Headings */
-
-    h1 {
-        color: #ffffff;
-        font-size: 28px;
-        font-weight: 600;
-        margin-top: 0;
-        margin-bottom: 16px;
-        border-bottom: 2px solid #3b82f6;
-        padding-bottom: 6px;
-    }
-
-    h2 {
-        color: #ffffff;
-        font-size: 22px;
-        font-weight: 600;
-        margin-top: 24px;
-        margin-bottom: 12px;
-        border-bottom: 1px solid #404040;
-        padding-bottom: 4px;
-    }
-
-    h3 {
-        color: #f0f0f0;
-        font-size: 18px;
-        margin-top: 20px;
-        margin-bottom: 8px;
-    }
-
-    /* Paragraphs */
-
-    p {
-        margin: 10px 0;
-    }
-
-    /* Links */
-
-    a {
-        color: #60a5fa;
-        text-decoration: none;
-    }
-
-    a:hover {
-        text-decoration: underline;
-    }
-
-    /* KB Links */
-
-    .kb-link {
-        background: #1e3a5f;
-        color: #bfdbfe !important;
-        padding: 2px 6px;
-        border-radius: 4px;
-        text-decoration: none;
-        font-size: 11px;
-        border: 1px solid #2563eb;
-    }
-
-    .kb-link:hover {
-        background: #2563eb;
-        text-decoration: none;
-    }
-
-    /* A kb-link whose target isn't in this program (renamed or deleted) */
-
-    .kb-link-broken {
-        background: #3f1d1d;
-        color: #fca5a5 !important;
-        padding: 2px 6px;
-        font-size: 11px;
-        border: 1px solid #b91c1c;
-        text-decoration: line-through;
-    }
-
-    /* Lists */
-
-    ul, ol {
-        margin-top: 8px;
-        margin-bottom: 8px;
-        padding-left: 24px;
-    }
-
-    li {
-        margin: 4px 0;
-    }
-
-    /* Inline code */
-
-    code {
-        background: #2d2d2d;
-        color: #fca5a5;
-        padding: 2px 5px;
-        border-radius: 4px;
-        font-family: Consolas, "Courier New", monospace;
-        font-size: 11px;
-    }
-
-    /* Code blocks */
-
-    pre {
-        background: #111827;
-        color: #e5e7eb;
-        border: 1px solid #374151;
-        border-left: 4px solid #3b82f6;
-        border-radius: 6px;
-        padding: 12px;
-        margin: 14px 0;
-        overflow-x: auto;
-        font-family: Consolas, "Courier New", monospace;
-        white-space: pre-wrap;
-    }
-
-    /* Blockquotes */
-
-    blockquote {
-        margin: 12px 0;
-        padding: 8px 14px;
-        border-left: 4px solid #6b7280;
-        background: #222222;
-        color: #cfcfcf;
-        font-style: italic;
-    }
-
-    /* Horizontal Rule */
-
-    hr {
-        border: none;
-        border-top: 1px solid #404040;
-        margin: 20px 0;
-    }
-
-    /* Empty Page */
-
-    .empty-page {
-        color: #9ca3af;
-        font-style: italic;
-    }
-
-    /* Backlinks ("Linked from") */
-
-    .backlinks {
-        margin-top: 18px;
-        color: #9ca3af;
-        font-size: 11px;
-    }
-
-    .backlinks-title {
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        font-weight: 600;
-        color: #9ca3af;
-        margin-bottom: 6px;
-    }
-
-    </style>
-    </head>
-    <body>
-    <div class='container'>
-    """ + content + """
-    </div>
-    </body>
-    </html>
-    """;
+    static String stylesheet() {
+        String bg = KbTheme.hex(KbTheme.background());
+        String fg = KbTheme.hex(KbTheme.foreground());
+        String muted = KbTheme.hex(KbTheme.muted());
+        String subtle = KbTheme.hex(KbTheme.subtle());
+        String border = KbTheme.hex(KbTheme.border());
+        String accent = KbTheme.hex(KbTheme.accent());
+        java.awt.Font font = KbTheme.uiFont();
+        int size = Math.max(11, font.getSize());
+        String family = font.getFamily();
+        String mono = "Consolas, 'JetBrains Mono', 'DejaVu Sans Mono', monospace";
+        StringBuilder css = new StringBuilder();
+        css.append("body { margin: 0; padding: 0; background-color: ").append(bg)
+                .append("; color: ").append(fg).append("; font-family: '").append(family)
+                .append("', 'Segoe UI', sans-serif; font-size: ").append(size).append("px; }\n");
+        css.append(".container { padding: 14px 20px 20px 20px; }\n");
+        css.append("h1 { font-size: ").append(size + 9).append("px; font-weight: bold; margin-top: 2px;"
+                + " margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px solid ").append(border).append("; }\n");
+        css.append("h2 { font-size: ").append(size + 5).append("px; font-weight: bold; margin-top: 18px;"
+                + " margin-bottom: 6px; padding-bottom: 3px; border-bottom: 1px solid ").append(border).append("; }\n");
+        css.append("h3 { font-size: ").append(size + 2).append("px; font-weight: bold; margin-top: 14px; margin-bottom: 4px; }\n");
+        css.append("h4 { font-size: ").append(size).append("px; font-weight: bold; margin-top: 12px; margin-bottom: 4px; }\n");
+        css.append("h5, h6 { font-size: ").append(size - 1).append("px; font-weight: bold; color: ").append(muted)
+                .append("; margin-top: 10px; margin-bottom: 4px; }\n");
+        css.append("p { margin-top: 6px; margin-bottom: 6px; }\n");
+        css.append("a { color: ").append(accent).append("; text-decoration: none; }\n");
+        css.append("ul, ol { margin-top: 4px; margin-bottom: 4px; margin-left: 22px; }\n");
+        css.append("li { margin-top: 2px; margin-bottom: 2px; }\n");
+        css.append("code { font-family: ").append(mono).append("; font-size: ").append(size - 1)
+                .append("px; background-color: ").append(subtle).append("; }\n");
+        css.append("pre { font-family: ").append(mono).append("; font-size: ").append(size - 1)
+                .append("px; background-color: ").append(subtle).append("; border: 1px solid ").append(border)
+                .append("; padding: 8px 10px; margin-top: 8px; margin-bottom: 8px; }\n");
+        css.append("blockquote { margin: 8px 0px 8px 0px; padding: 4px 12px; color: ").append(muted)
+                .append("; border-left: 3px solid ").append(accent).append("; background-color: ").append(subtle)
+                .append("; }\n");
+        css.append("hr { border-top: 1px solid ").append(border).append("; margin-top: 12px; margin-bottom: 12px; }\n");
+        css.append("table { margin-top: 8px; margin-bottom: 8px; border: 1px solid ").append(border).append("; }\n");
+        css.append("th { background-color: ").append(subtle).append("; font-weight: bold; text-align: left;"
+                + " padding: 4px 10px; border: 1px solid ").append(border).append("; }\n");
+        css.append("td { padding: 4px 10px; border: 1px solid ").append(border).append("; }\n");
+        css.append(".task-done { color: ").append(muted).append("; text-decoration: line-through; }\n");
+        css.append("a.task { text-decoration: none; color: ").append(accent).append("; font-family: '")
+                .append(family).append("', 'Segoe UI Symbol', sans-serif; }\n");
+        for (KbReference.Type t : KbReference.Type.values()) {
+            css.append("a.kb-").append(t.name().toLowerCase()).append(" { background-color: ")
+                    .append(KbTheme.hex(KbTheme.linkBackground(t))).append("; color: ")
+                    .append(KbTheme.hex(KbTheme.linkForeground(t))).append("; text-decoration: none; }\n");
+        }
+        css.append("a.kb-link-broken { background-color: ").append(KbTheme.hex(KbTheme.brokenBackground()))
+                .append("; color: ").append(KbTheme.hex(KbTheme.brokenForeground()))
+                .append("; text-decoration: line-through; }\n");
+        css.append(".empty-page { color: ").append(muted).append("; font-style: italic; }\n");
+        css.append(".backlinks { margin-top: 18px; color: ").append(muted).append("; }\n");
+        css.append(".backlinks-title { font-size: ").append(size - 2).append("px; font-weight: bold; color: ")
+                .append(muted).append("; margin-bottom: 4px; }\n");
+        css.append(".message { margin-top: 60px; text-align: center; }\n");
+        css.append(".message-title { font-size: ").append(size + 3).append("px; font-weight: bold; color: ")
+                .append(fg).append("; margin-bottom: 4px; }\n");
+        css.append(".message-hint { color: ").append(muted).append("; }\n");
+        return css.toString();
     }
 }

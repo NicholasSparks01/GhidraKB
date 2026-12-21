@@ -1,0 +1,80 @@
+/*
+ * Copyright 2026 GhidraKB contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package kb.ui;
+
+import javax.swing.BorderFactory;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import java.awt.BorderLayout;
+import java.awt.Font;
+
+/** The strip along the bottom of the panel: how many pages there are and
+ *  whether (and where) the Knowledge Base syncs to a folder. */
+public class StatusBar extends JPanel {
+
+    private final JLabel left = new JLabel(" ");
+    private final JLabel right = new JLabel(" ");
+
+    public StatusBar() {
+        super(new BorderLayout(12, 0));
+        add(left, BorderLayout.WEST);
+        add(right, BorderLayout.EAST);
+        applyTheme();
+    }
+
+    public void setPageCount(int pages) {
+        left.setText(pages == 1 ? "1 page" : pages + " pages");
+    }
+
+    public void setNoProgram() {
+        left.setText("No program open");
+        right.setText(" ");
+        right.setToolTipText(null);
+    }
+
+    /** @param folder the sync folder, or null when sync is off */
+    public void setSyncFolder(String folder) {
+        if (folder == null || folder.isBlank()) {
+            right.setText("Sync off");
+            right.setToolTipText("Use the Sync Folder button to keep pages in a folder of markdown files");
+        } else {
+            String name = java.nio.file.Paths.get(folder).getFileName() == null ? folder
+                    : java.nio.file.Paths.get(folder).getFileName().toString();
+            right.setText("Synced with " + name);
+            right.setToolTipText(folder);
+        }
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        applyTheme();
+    }
+
+    private void applyTheme() {
+        if (left == null) {
+            return;
+        }
+        Font small = KbTheme.uiFont().deriveFont(Font.PLAIN, KbTheme.uiFont().getSize2D() - 1f);
+        left.setFont(small);
+        right.setFont(small);
+        left.setForeground(KbTheme.muted());
+        right.setForeground(KbTheme.muted());
+        setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, KbTheme.border()),
+                BorderFactory.createEmptyBorder(3, 10, 3, 10)));
+    }
+}

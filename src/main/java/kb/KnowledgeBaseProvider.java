@@ -26,14 +26,18 @@ import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
 import kb.model.KbReference;
+import kb.ui.KbIcons;
+import kb.ui.StatusBar;
 import ghidra.util.HelpLocation;
 import resources.Icons;
 import resources.ResourceManager;
 
+import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import java.awt.BorderLayout;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 
 /**
@@ -61,13 +65,14 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     private EditorController editorController;
     private PageController pageController;
     private MentionsController mentionsController;
+    private StatusBar statusBar;
 
     public KnowledgeBaseProvider(PluginTool tool, Program program) {
         super(tool, "Knowledge Base", "KB");
         this.tool = tool;
         this.program = program;
 
-        setIcon(Icons.INFO_ICON);
+        setIcon(KbIcons.PAGE_STACK);
         setHelpLocation(new HelpLocation("KnowledgeBasePlugin", "KnowledgeBase_Overview"));
         setDefaultWindowPosition(WindowPosition.RIGHT);
 
@@ -104,9 +109,6 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         return pageController.canCloseProgram(closing);
     }
 
-    /** Called externally (e.g. by the plugin's "Add link to current
-     *  location" action) to insert a kb-link for the program's current
-     *  cursor location into the page currently open in the editor. */
     /** Inserts a kb-link into the selected page's editor (opening it). */
     public void insertReference(KbReference ref) {
         pageController.insertReference(ref);
@@ -129,7 +131,8 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         treeController = new TreeController(pageController, pageController, pageController);
         editorController = new EditorController(pageController);
         mentionsController = new MentionsController(pageController);
-        pageController.wire(treeController, editorController, mentionsController);
+        statusBar = new StatusBar();
+        pageController.wire(treeController, editorController, mentionsController, statusBar);
 
         // Left side: the page tree, with the "Mentioned here" list under it.
         JSplitPane leftPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
@@ -138,22 +141,52 @@ public class KnowledgeBaseProvider extends ComponentProvider {
 
         JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
                 leftPane, editorController.getComponent());
-        splitPane.setDividerLocation(220);
+        splitPane.setDividerLocation(240);
         splitPane.setResizeWeight(0.0);
+        splitPane.setBorder(BorderFactory.createEmptyBorder());
+        leftPane.setBorder(BorderFactory.createEmptyBorder());
 
         mainPanel.add(splitPane, BorderLayout.CENTER);
+        mainPanel.add(statusBar, BorderLayout.SOUTH);
     }
 
     private void initializeActions() {
+        String pageGroup = "1_page";
+        String syncGroup = "2_sync";
+
+        DockingAction newPageAction = new DockingAction("New Page", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.createPage(null);
+            }
+        };
+        newPageAction.setToolBarData(new ToolBarData(KbIcons.NEW_PAGE, pageGroup));
+        newPageAction.setDescription("Create a new top-level page");
+        newPageAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_N,
+                DockingUtils.CONTROL_KEY_MODIFIER_MASK | InputEvent.SHIFT_DOWN_MASK));
+        addLocalAction(newPageAction);
+
         DockingAction newSubPageAction = new DockingAction("New Sub-Page", getOwner()) {
             @Override
             public void actionPerformed(ActionContext context) {
                 pageController.createSubPage();
             }
         };
-        newSubPageAction.setToolBarData(new ToolBarData(Icons.ADD_ICON, null));
+        newSubPageAction.setToolBarData(new ToolBarData(KbIcons.NEW_SUB_PAGE, pageGroup));
         newSubPageAction.setDescription("Create a sub-page under the selected page");
+        newSubPageAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_N,
+                DockingUtils.CONTROL_KEY_MODIFIER_MASK | InputEvent.ALT_DOWN_MASK));
         addLocalAction(newSubPageAction);
+
+        DockingAction editAction = new DockingAction("Edit Page", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.toggleEditMode();
+            }
+        };
+        editAction.setDescription("Start or finish editing the selected page");
+        editAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_E, DockingUtils.CONTROL_KEY_MODIFIER_MASK));
+        addLocalAction(editAction);
 
         DockingAction renameAction = new DockingAction("Rename Page", getOwner()) {
             @Override
@@ -162,8 +195,9 @@ public class KnowledgeBaseProvider extends ComponentProvider {
             }
         };
         renameAction.setToolBarData(
-                new ToolBarData(ResourceManager.loadImage("images/textfield_rename.png"), null));
+                new ToolBarData(ResourceManager.loadImage("images/textfield_rename.png"), pageGroup));
         renameAction.setDescription("Rename the selected page");
+        renameAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_F2, 0));
         addLocalAction(renameAction);
 
         DockingAction deleteAction = new DockingAction("Delete Page", getOwner()) {
@@ -172,19 +206,10 @@ public class KnowledgeBaseProvider extends ComponentProvider {
                 pageController.deleteSelectedPage();
             }
         };
-        deleteAction.setToolBarData(new ToolBarData(Icons.DELETE_ICON, null));
-        deleteAction.setDescription("Delete the selected page");
+        deleteAction.setToolBarData(new ToolBarData(Icons.DELETE_ICON, pageGroup));
+        deleteAction.setDescription("Delete the selected page (and its sub-pages)");
+        deleteAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_DELETE, 0));
         addLocalAction(deleteAction);
-
-        DockingAction refreshAction = new DockingAction("Refresh", getOwner()) {
-            @Override
-            public void actionPerformed(ActionContext context) {
-                pageController.refresh();
-            }
-        };
-        refreshAction.setToolBarData(new ToolBarData(Icons.REFRESH_ICON, null));
-        refreshAction.setDescription("Reload pages from the program");
-        addLocalAction(refreshAction);
 
         DockingAction syncFolderAction = new DockingAction("Sync Folder", getOwner()) {
             @Override
@@ -193,10 +218,21 @@ public class KnowledgeBaseProvider extends ComponentProvider {
             }
         };
         syncFolderAction.setToolBarData(
-                new ToolBarData(ResourceManager.loadImage("images/sync_enabled.png"), null));
+                new ToolBarData(ResourceManager.loadImage("images/sync_enabled.png"), syncGroup));
         syncFolderAction.setDescription(
                 "Sync this Knowledge Base with a folder of markdown files (e.g. an Obsidian vault)");
         addLocalAction(syncFolderAction);
+
+        DockingAction refreshAction = new DockingAction("Refresh", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.refresh();
+            }
+        };
+        refreshAction.setToolBarData(new ToolBarData(Icons.REFRESH_ICON, syncGroup));
+        refreshAction.setDescription("Reload pages from the program (and the sync folder)");
+        refreshAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_F5, 0));
+        addLocalAction(refreshAction);
 
         // Keyboard-only editing shortcuts -- no toolbar/menu presence, just
         // a default keybinding. Like every other local action here, the

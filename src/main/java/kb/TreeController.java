@@ -19,6 +19,9 @@ import kb.model.KbPage;
 import kb.model.KbReference;
 import kb.ui.KbPageTransferHandler;
 import kb.ui.KbTreeBuilder;
+import kb.ui.PageQuery;
+import kb.ui.SectionHeader;
+import docking.widgets.textfield.HintTextField;
 
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
@@ -80,6 +83,7 @@ public class TreeController {
     private DefaultTreeModel treeModel;
     private KbTreeCellRenderer treeCellRenderer;
     private JTextField searchField;
+    private SectionHeader header;
     private JComboBox<KbReference.Type> refTypeFilter;
     private JPopupMenu contextMenu;
     private JMenuItem renameMenuItem;
@@ -120,6 +124,13 @@ public class TreeController {
         }
     }
 
+    /** Shows only the pages with this tag (by putting "tag:name" in the
+     *  search box, where the user can see and clear it). */
+    public void filterByTag(String tag) {
+        searchField.setText(PageQuery.tagToken(tag));
+        searchField.requestFocusInWindow();
+    }
+
     /** Selects a page like {@link #selectPage}, first clearing the search /
      *  reference-type filter if that filter is what's hiding it -- for
      *  jumps to a page from elsewhere (a page link, the mentions panel). */
@@ -155,9 +166,9 @@ public class TreeController {
     // -------------------------
 
     private void build(KbPageTransferHandler.Callback dndCallback) {
-        searchField = new JTextField();
-        searchField.setToolTipText(
-                "Filter pages by title, body text, or kb-link targets/labels");
+        searchField = new HintTextField("Search  (tag:name)");
+        searchField.setToolTipText("<html>Filter pages by title, text or tag.<br>"
+                + "<b>tag:name</b> shows only pages with that tag (click a tag to fill this in).</html>");
         searchField.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
@@ -184,20 +195,23 @@ public class TreeController {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                     boolean isSelected, boolean cellHasFocus) {
-                String text = value == null ? "Any reference type" : refTypeLabel((KbReference.Type) value);
+                String text = value == null ? "All links" : refTypeLabel((KbReference.Type) value);
                 return super.getListCellRendererComponent(list, text, index, isSelected, cellHasFocus);
             }
         });
         refTypeFilter.addActionListener(e -> applyFilter());
 
         JPanel filterPanel = new JPanel(new BorderLayout(4, 0));
-        filterPanel.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        filterPanel.setBorder(BorderFactory.createEmptyBorder(0, 8, 6, 6));
         filterPanel.add(searchField, BorderLayout.CENTER);
         filterPanel.add(refTypeFilter, BorderLayout.EAST);
 
         treeModel = new DefaultTreeModel(new DefaultMutableTreeNode("Knowledge Base"));
         tree = new JTree(treeModel);
-        tree.setRootVisible(true);
+        // The root is just the tree's anchor; top-level pages read better
+        // without it (right-click empty space to create one).
+        tree.setRootVisible(false);
+        tree.setShowsRootHandles(true);
         tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
         treeCellRenderer = new KbTreeCellRenderer();
         tree.setCellRenderer(treeCellRenderer);
@@ -228,10 +242,15 @@ public class TreeController {
         });
 
         JScrollPane treeScroll = new JScrollPane(tree);
-        treeScroll.setBorder(BorderFactory.createTitledBorder("Pages"));
+        treeScroll.setBorder(BorderFactory.createEmptyBorder());
+
+        header = new SectionHeader("Pages");
+        JPanel top = new JPanel(new BorderLayout());
+        top.add(header, BorderLayout.NORTH);
+        top.add(filterPanel, BorderLayout.CENTER);
 
         component = new JPanel(new BorderLayout());
-        component.add(filterPanel, BorderLayout.NORTH);
+        component.add(top, BorderLayout.NORTH);
         component.add(treeScroll, BorderLayout.CENTER);
     }
 
@@ -243,9 +262,10 @@ public class TreeController {
      *  search text and reference-type filter -- does not touch the
      *  program, so it's safe (and fast) to call on every keystroke. */
     private void applyFilter() {
-        String keywordLower = searchField.getText().trim().toLowerCase();
+        PageQuery query = PageQuery.parse(searchField.getText());
+        String keywordLower = query.text();
         KbReference.Type typeFilter = (KbReference.Type) refTypeFilter.getSelectedItem();
-        boolean filterActive = !keywordLower.isEmpty() || typeFilter != null;
+        boolean filterActive = !query.isEmpty() || typeFilter != null;
 
         List<KbPage> visible;
         if (!filterActive) {
@@ -254,7 +274,7 @@ public class TreeController {
         } else {
             Set<String> matchedIds = new HashSet<>();
             for (KbPage page : allPages) {
-                if (matchesFilter(page, keywordLower, typeFilter)) {
+                if (query.matchesTags(page.getTags()) && matchesFilter(page, keywordLower, typeFilter)) {
                     matchedIds.add(page.getId());
                 }
             }
@@ -265,6 +285,17 @@ public class TreeController {
         DefaultMutableTreeNode root = treeBuilder.buildTree(visible);
         treeModel.setRoot(root);
         expandAll(new TreePath(root));
+        if (filterActive) {
+            int matched = 0;
+            for (KbPage page : allPages) {
+                if (query.matchesTags(page.getTags()) && matchesFilter(page, keywordLower, typeFilter)) {
+                    matched++;
+                }
+            }
+            header.setNote(matched + " of " + allPages.size());
+        } else {
+            header.setNote(allPages.isEmpty() ? "" : String.valueOf(allPages.size()));
+        }
     }
 
     /** True if the page itself satisfies the keyword/reference-type

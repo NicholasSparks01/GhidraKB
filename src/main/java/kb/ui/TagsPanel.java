@@ -37,10 +37,14 @@ public class TagsPanel extends JPanel {
         void onAddTag(String tag);
 
         void onRemoveTag(String tag);
+
+        /** A tag was clicked (to show the pages that have it). */
+        void onTagClicked(String tag);
     }
 
     private final Listener listener;
     private JTextField addField;
+    private List<String> knownTags = List.of();
 
     public TagsPanel(Listener listener) {
         super(new WrapLayout(4, 4));
@@ -55,17 +59,24 @@ public class TagsPanel extends JPanel {
         removeAll();
         addField = null;
         for (String tag : tags) {
-            add(new TagChip(tag, () -> listener.onRemoveTag(tag)));
+            add(new TagChip(tag, () -> listener.onTagClicked(tag), () -> listener.onRemoveTag(tag)));
         }
         add(new AddChip(this::startAdding));
         revalidate();
         repaint();
     }
 
+    /** Every tag in the Knowledge Base, offered as completions while a new
+     *  tag is typed. */
+    public void setKnownTags(List<String> tags) {
+        knownTags = tags == null ? List.of() : tags;
+    }
+
     private void startAdding() {
         remove(getComponentCount() - 1); // the "+" chip just clicked
 
-        addField = new JTextField(8);
+        addField = new JTextField(10);
+        installInlineCompletion(addField);
         addField.addActionListener(e -> commitAdd());
         addField.addFocusListener(new FocusAdapter() {
             @Override
@@ -85,6 +96,57 @@ public class TagsPanel extends JPanel {
         revalidate();
         repaint();
         addField.requestFocusInWindow();
+    }
+
+    /** Completes the tag being typed in place with the first known tag it
+     *  starts (case-insensitively); the completed part is selected, so
+     *  typing on replaces it and Enter accepts it. */
+    private void installInlineCompletion(JTextField field) {
+        field.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            private boolean completing;
+
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                if (completing || e.getOffset() + e.getLength() != field.getDocument().getLength()) {
+                    return; // only complete when typing at the end
+                }
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    String typed = field.getText();
+                    String match = completionFor(typed);
+                    if (match == null || field.getCaretPosition() != typed.length()) {
+                        return;
+                    }
+                    completing = true;
+                    try {
+                        field.setText(typed + match.substring(typed.length()));
+                        field.select(typed.length(), match.length());
+                    } finally {
+                        completing = false;
+                    }
+                });
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+            }
+        });
+    }
+
+    private String completionFor(String typed) {
+        if (typed.isEmpty() || typed.contains(",")) {
+            return null;
+        }
+        String lower = typed.toLowerCase();
+        for (String tag : knownTags) {
+            if (tag.length() > typed.length() && tag.toLowerCase().startsWith(lower)) {
+                return tag;
+            }
+        }
+        return null;
     }
 
     private void commitAdd() {

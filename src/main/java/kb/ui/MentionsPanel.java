@@ -31,10 +31,8 @@ import javax.swing.ListSelectionModel;
 import javax.swing.AbstractAction;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -56,7 +54,7 @@ public class MentionsPanel extends JPanel {
     private static final String LIST_CARD = "list";
     private static final String MESSAGE_CARD = "message";
 
-    private final JLabel contextLabel = new JLabel(" ");
+    private final SectionHeader header = new SectionHeader("Mentioned here");
     private final DefaultListModel<MentionIndex.Match> model = new DefaultListModel<>();
     private final JList<MentionIndex.Match> list = new JList<>(model);
     private final JLabel messageLabel = new JLabel(" ");
@@ -64,11 +62,6 @@ public class MentionsPanel extends JPanel {
 
     public MentionsPanel(Listener listener) {
         super(new BorderLayout());
-        setBorder(BorderFactory.createTitledBorder("Mentioned here"));
-
-        contextLabel.setBorder(BorderFactory.createEmptyBorder(0, 4, 2, 4));
-        contextLabel.setFont(contextLabel.getFont().deriveFont(Font.PLAIN, 11f));
-        contextLabel.setForeground(Color.GRAY);
 
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setCellRenderer(new DefaultListCellRenderer() {
@@ -77,10 +70,13 @@ public class MentionsPanel extends JPanel {
                     boolean isSelected, boolean cellHasFocus) {
                 MentionIndex.Match m = (MentionIndex.Match) value;
                 String title = escape(m.page().getTitle());
-                String text = "<html>" + title + " <font color='gray'>&ndash; " + m.kind().label()
+                String text = "<html>" + title + " <font color='" + KbTheme.hex(KbTheme.muted()) + "'>&ndash; " + m.kind().label()
                         + "</font></html>";
                 JLabel label = (JLabel) super.getListCellRendererComponent(l, text, index, isSelected,
                         cellHasFocus);
+                label.setIcon(KbIcons.PAGE);
+                label.setIconTextGap(6);
+                label.setBorder(BorderFactory.createEmptyBorder(2, 8, 2, 6));
                 label.setToolTipText(m.refs().size() + " matching link(s): "
                         + String.join(", ", m.refs().stream().map(r -> r.toMarkdown()).toList()));
                 return label;
@@ -106,18 +102,25 @@ public class MentionsPanel extends JPanel {
             }
         });
 
-        messageLabel.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
-        messageLabel.setForeground(Color.GRAY);
+        messageLabel.setBorder(BorderFactory.createEmptyBorder(2, 10, 6, 10));
         messageLabel.setVerticalAlignment(JLabel.TOP);
 
-        cards.add(new JScrollPane(list), LIST_CARD);
+        JScrollPane listScroll = new JScrollPane(list);
+        listScroll.setBorder(BorderFactory.createEmptyBorder());
+        cards.add(listScroll, LIST_CARD);
         cards.add(messageLabel, MESSAGE_CARD);
 
-        add(contextLabel, BorderLayout.NORTH);
+        add(header, BorderLayout.NORTH);
         add(cards, BorderLayout.CENTER);
         // Starts compact under the tree; the split pane divider resizes it.
         setPreferredSize(new Dimension(200, 150));
         showMessage(null, "Move the cursor in the Listing or Decompiler to see the pages that mention it.");
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        setBorder(KbThemeBorders.topLine());
     }
 
     /** Shows the pages mentioning the location described by context. */
@@ -126,7 +129,7 @@ public class MentionsPanel extends JPanel {
             showMessage(context, "No pages mention this location.");
             return;
         }
-        contextLabel.setText(context == null ? " " : context);
+        header.setNote(context);
         model.clear();
         model.addAll(matches);
         ((CardLayout) cards.getLayout()).show(cards, LIST_CARD);
@@ -134,8 +137,9 @@ public class MentionsPanel extends JPanel {
 
     /** Replaces the list with a short explanation (no program, no cursor...). */
     public void showMessage(String context, String message) {
-        contextLabel.setText(context == null ? " " : context);
+        header.setNote(context);
         model.clear();
+        messageLabel.setForeground(KbTheme.muted());
         messageLabel.setText("<html>" + escape(message) + "</html>");
         ((CardLayout) cards.getLayout()).show(cards, MESSAGE_CARD);
     }
