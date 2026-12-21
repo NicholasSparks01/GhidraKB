@@ -43,6 +43,7 @@ where a subtle bug would silently corrupt or drop a user's notes:
 - `kb.dashboard.DashboardStats` -- the dashboard's page figures
 - `kb.discovery.Discovery` -- ranking what to document next; `KnowledgeMap`
 - `kb.mermaid` -- parsing Mermaid flowcharts and sequence diagrams, layout, drawing
+- `kb.ui.DiscoveryRenderer` -- the "Around this function" section's HTML
 - `kb.PageService.subtree` -- what a recursive delete takes, children first
 - `kb.links.LinkCompletion` -- what `[[` completion offers at the caret, its
   ranking, and the edit accepting a suggestion makes

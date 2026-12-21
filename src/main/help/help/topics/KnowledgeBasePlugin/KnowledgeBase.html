@@ -15,7 +15,8 @@
     the program itself, so they're saved, undone and shared (through a Ghidra Server) along with
     the rest of your analysis.</P>
 
-    <P>The panel shows the page list and <B>Mentioned here</B> on the left, the selected page on
+    <P>The panel shows the page list, <B>Mentioned here</B> and
+    <A href="#Discovery">Around this function</A> on the left, the selected page on
     the right, and a status bar with the page count and sync folder. Open it with
     <B>Window &rarr; Knowledge Base</B>.</P>
 
@@ -152,10 +153,19 @@
 
     <H2><A name="Discovery"></A>Knowledge Discovery</H2>
 
-    <P>Knowledge Discovery looks at how documented code connects to the rest of the program. On
-    the dashboard, <B>Worth documenting next</B> lists the undocumented functions that sit
+    <P>Knowledge Discovery looks at how documented code connects to the rest of the program.</P>
+
+    <P><B>Around this function</B>, under <B>Mentioned here</B>, follows the cursor and shows the
+    function's pages (or <B>Document it&hellip;</B> to start one), the documented functions it calls
+    and that call it, the documented data types in its signature and variables, and the functions
+    it calls that have no page yet (each with <B>+ Page</B>). Calls through thunks count as calls
+    to the real function; external functions are left out.</P>
+
+    <P>On the dashboard, <B>Worth documenting next</B> lists the undocumented functions that sit
     closest to what you've already documented: called by documented functions, calling them, or
-    referenced often. Turn it off under <A href="#Options">Options</A>.</P>
+    referenced often.</P>
+
+    <P>Turn both off under <A href="#Options">Options</A>.</P>
 
     <H2><A name="Options"></A>Options</H2>
 

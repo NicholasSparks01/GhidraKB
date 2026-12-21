@@ -46,7 +46,8 @@ by default. Click **New Page** in its toolbar to create your first page --
 everything else below builds on that.
 
 The panel follows Ghidra's theme (light or dark): the page list and the
-**Mentioned here** list on the left, the selected page on the right, and a
+**Mentioned here** and **Around this function** sections on the left, the
+selected page on the right, and a
 status bar showing the page count and sync folder.
 
 Press **F1** in the panel (or on any of its toolbar buttons) for the
@@ -208,6 +209,22 @@ are, best match first:
 Click a page (or select it and press Enter) to open it. Hover for the
 links that matched. New links in a page you're editing show up once you
 leave the editor.
+
+## Knowledge Discovery
+
+Under it, **Around this function** shows what the Knowledge Base already
+knows around the function at the cursor:
+
+- its pages, or **Document it...** to start a Function analysis page
+- the documented functions it calls, and that call it, with their pages
+- the documented data types it uses (in its signature or variables)
+- the functions it calls that have no page yet, each with **+ Page**
+
+Calls through thunks count as calls to the real function; external
+functions are left out. Click a function to go to it, a type to show it,
+a page to open it. The dashboard's **Worth documenting next** comes from
+the same analysis. Turn both off with **Knowledge Discovery** in Tool
+Options.
 
 ## Dashboard
 

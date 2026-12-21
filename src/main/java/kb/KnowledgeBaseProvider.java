@@ -136,13 +136,14 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController = new PageController(tool, mainPanel);
         treeController = new TreeController(pageController, pageController, pageController);
         editorController = new EditorController(pageController);
-        mentionsController = new MentionsController(pageController);
+        mentionsController = new MentionsController(pageController, pageController, pageController::knowledgeMap);
         statusBar = new StatusBar();
         pageController.wire(treeController, editorController, mentionsController, statusBar);
         options = new KbOptions(tool, pageController::optionsChanged);
         pageController.setOptions(options);
         editorController.setWorkflow(options.workflow());
         editorController.setMermaidEnabled(options.mermaidEnabled());
+        mentionsController.setDiscoveryEnabled(options.discoveryEnabled());
         treeController.setWorkflow(options.workflow());
 
         // Left side: the page tree, with the "Mentioned here" list under it.

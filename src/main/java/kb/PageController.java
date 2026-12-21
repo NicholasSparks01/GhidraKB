@@ -75,7 +75,7 @@ import java.util.Map;
  */
 public class PageController implements TreeController.SelectionListener, KbPageTransferHandler.Callback,
         EditorController.Listener, MarkdownSyncEngine.ConflictResolver, TreeController.ContextMenuListener,
-        MentionsPanel.Listener {
+        MentionsPanel.Listener, kb.ui.DiscoveryPanel.Listener {
 
     /** How long to wait after the last keystroke before autosaving the body
      *  to the Program -- long enough to not fire mid-word on every
@@ -724,6 +724,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         }
         editorController.setWorkflow(options.workflow());
         editorController.setMermaidEnabled(options.mermaidEnabled());
+        mentionsController.setDiscoveryEnabled(options.discoveryEnabled());
         treeController.setWorkflow(options.workflow());
         refresh();
     }
