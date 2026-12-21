@@ -110,7 +110,8 @@ moments, including renames, moves, and tags (via frontmatter). Conflicts,
 deletions, and importing unrelated existing notes always ask for
 confirmation first -- nothing happens silently. Hidden folders such as
 `.obsidian`, `.git`, and `.trash` are ignored, so a note moved to
-Obsidian's trash counts as deleted.
+Obsidian's trash counts as deleted. Copying a note in your editor creates
+a new page; the original keeps its identity.
 
 Each file starts with a small frontmatter block:
 

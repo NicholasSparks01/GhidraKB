@@ -69,6 +69,10 @@ public class MarkdownSyncEngine {
         boolean confirmDeleted(KbPage internalPage);
     }
 
+    /** Key prefix for files that don't map to a page by id (no id, or a
+     *  duplicate of another file's id) -- the NUL can't occur in an id. */
+    private static final String UNMATCHED_KEY_PREFIX = "\0file:";
+
     private final Program program;
     private final SyncSettings settings;
 
@@ -169,7 +173,7 @@ public class MarkdownSyncEngine {
         // what's already been moved.
         internalPages.sort(Comparator.comparingInt(p -> depthOf(p, internalById)));
 
-        Map<String, ExternalPage> externalById = discoverExternalPages(root);
+        Map<String, ExternalPage> externalById = discoverExternalPages(root, internalById);
 
         int progTx = program.startTransaction("Sync Knowledge Base with markdown folder");
         int settingsTx = settings.startTransaction();
@@ -243,7 +247,8 @@ public class MarkdownSyncEngine {
     // Discovery (file system -> ExternalPage)
     // ----------------------------------------------------------------
 
-    private Map<String, ExternalPage> discoverExternalPages(Path root) throws IOException {
+    private Map<String, ExternalPage> discoverExternalPages(Path root, Map<String, KbPage> internalById)
+            throws IOException {
         List<Path> files = findMarkdownFiles(root);
 
         Map<Path, MarkdownFrontmatter> parsed = new HashMap<>();
@@ -253,12 +258,16 @@ public class MarkdownSyncEngine {
             mtimes.put(file, Files.getLastModifiedTime(file).toMillis());
         }
 
+        Set<Path> duplicateCopies = findDuplicateCopies(root, files, parsed, mtimes, internalById);
+
         // A directory is "owned" by a page only if a sibling note (same
-        // name, parent directory) maps to a known id.
+        // name, parent directory) maps to a known id. A copy's folder isn't
+        // owned by the original's id, or the copied children would be
+        // filed under the original page.
         Map<Path, String> ownerIdByFolder = new HashMap<>();
         for (Map.Entry<Path, MarkdownFrontmatter> e : parsed.entrySet()) {
             String id = e.getValue().id;
-            if (id == null) {
+            if (id == null || duplicateCopies.contains(e.getKey())) {
                 continue;
             }
             Path siblingFolder = childrenDirFor(e.getKey());
@@ -270,16 +279,57 @@ public class MarkdownSyncEngine {
         Map<String, ExternalPage> result = new HashMap<>();
         for (Path file : files) {
             MarkdownFrontmatter fm = parsed.get(file);
+            // A copy is treated as a brand-new note: no id, so the reconcile
+            // pass imports it as a new page and stamps a fresh id into it.
+            String id = duplicateCopies.contains(file) ? null : fm.id;
             String parentId = resolveParentId(file.getParent(), root, ownerIdByFolder);
-            ExternalPage ext = new ExternalPage(fm.id, stripMdExtension(file.getFileName().toString()),
+            ExternalPage ext = new ExternalPage(id, stripMdExtension(file.getFileName().toString()),
                     parentId, fm.tags, fm.body, fm.created, fm.modified, fm.modifiedBy, file,
                     mtimes.get(file), fm.extraLines);
             // Files with no id, or an id that turns out not to match any
             // internal page, must stay distinguishable from each other --
             // key those by path instead of silently collapsing into one.
-            result.put(fm.id != null ? fm.id : " file:" + file, ext);
+            result.put(id != null ? id : UNMATCHED_KEY_PREFIX + file, ext);
         }
         return result;
+    }
+
+    /**
+     * Files whose id is also carried by another file (a note copied outside
+     * Ghidra keeps the original's frontmatter). For each such id one file
+     * keeps it -- see {@link DuplicateIds#choosePrimary} -- and the rest are
+     * returned here, to be imported as new pages. Previously all but one
+     * were silently dropped, and the survivor could be the copy.
+     */
+    private Set<Path> findDuplicateCopies(Path root, List<Path> files, Map<Path, MarkdownFrontmatter> parsed,
+            Map<Path, Long> mtimes, Map<String, KbPage> internalById) {
+        Map<String, List<Path>> filesById = new HashMap<>();
+        for (Path file : files) {
+            String id = parsed.get(file).id;
+            if (id != null) {
+                filesById.computeIfAbsent(id, k -> new ArrayList<>()).add(file);
+            }
+        }
+        Set<Path> copies = new HashSet<>();
+        for (Map.Entry<String, List<Path>> e : filesById.entrySet()) {
+            List<Path> group = e.getValue();
+            if (group.size() < 2) {
+                continue;
+            }
+            KbPage page = internalById.get(e.getKey());
+            Path expected = page == null ? null
+                    : resolveDirFor(root, page, internalById).resolve(sanitizeFilename(page.getTitle()) + ".md");
+            Path primary = DuplicateIds.choosePrimary(group, mtimes, expected,
+                    settings.getLastPushMtime(e.getKey()));
+            for (Path f : group) {
+                if (!f.equals(primary)) {
+                    copies.add(f);
+                }
+            }
+            Msg.info(this, "Knowledge Base sync: " + (group.size() - 1) + " other file(s) share the id of \""
+                    + primary.getFileName() + "\"; importing them as new pages.");
+        }
+        return copies;
     }
 
     private String resolveParentId(Path dir, Path root, Map<Path, String> ownerIdByFolder) {
