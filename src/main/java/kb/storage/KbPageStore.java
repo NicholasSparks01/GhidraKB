@@ -82,6 +82,13 @@ public class KbPageStore {
 
     private final Program program;
 
+    /** True if a Program option name (as carried by a PROPERTY_CHANGED
+     *  event, i.e. including its category) belongs to the Knowledge Base. */
+    public static boolean isKnowledgeBaseOption(Object optionName) {
+        return optionName instanceof String name
+                && name.startsWith(OPTIONS_CATEGORY + Options.DELIMITER);
+    }
+
     public KbPageStore(Program program) {
         this.program = program;
     }

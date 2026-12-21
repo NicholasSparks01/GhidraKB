@@ -15,6 +15,10 @@
  */
 package kb;
 
+import ghidra.framework.model.DomainObjectChangeRecord;
+import ghidra.framework.model.DomainObjectChangedEvent;
+import ghidra.framework.model.DomainObjectEvent;
+import ghidra.framework.model.DomainObjectListener;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
@@ -24,6 +28,8 @@ import kb.model.KbReference;
 import kb.model.PageLinks;
 import kb.storage.CurrentUser;
 import kb.storage.KbLinkResolver;
+import kb.storage.KbPageCodec;
+import kb.storage.KbPageStore;
 import kb.sync.ExternalPage;
 import kb.sync.MarkdownSyncEngine;
 import kb.ui.KbPageTransferHandler;
@@ -35,7 +41,9 @@ import javax.swing.Timer;
 import java.awt.Component;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Orchestrates every user-facing action. Together with TreeController and
@@ -69,6 +77,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     private Timer autosaveTimer;
     private boolean dirty;
 
+    // Reloads the panel when the Program's Knowledge Base data changes
+    // underneath it: undo/redo, merges, scripts, or any other writer.
+    private final DomainObjectListener programListener = this::onProgramChanged;
+    private boolean reloadQueued;
+
     public PageController(PluginTool tool, Component dialogParent) {
         this.tool = tool;
         this.dialogParent = dialogParent;
@@ -84,14 +97,76 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     // -------------------------------
 
     public void programOpened(Program newProgram) {
-        this.program = newProgram;
+        if (newProgram != program) {
+            detachProgramListener();
+            this.program = newProgram;
+            if (program != null) {
+                program.addListener(programListener);
+            }
+        }
         refresh();
+    }
+
+    private void detachProgramListener() {
+        if (program != null) {
+            program.removeListener(programListener);
+        }
+    }
+
+    /**
+     * Undo/redo arrives as RESTORED ("assume everything is stale"); any write
+     * to a Knowledge Base option -- ours included -- as PROPERTY_CHANGED
+     * naming that option. Bursts are coalesced into one deferred check, which
+     * only reloads if the stored pages actually differ from what's shown, so
+     * the panel's own saves (autosave included) don't trigger extra reloads.
+     */
+    private void onProgramChanged(DomainObjectChangedEvent ev) {
+        boolean relevant = ev.contains(DomainObjectEvent.RESTORED);
+        if (!relevant && ev.contains(DomainObjectEvent.PROPERTY_CHANGED)) {
+            for (DomainObjectChangeRecord rec : ev) {
+                // For PROPERTY_CHANGED, Ghidra puts the option name in oldValue.
+                if (rec.getEventType() == DomainObjectEvent.PROPERTY_CHANGED
+                        && KbPageStore.isKnowledgeBaseOption(rec.getOldValue())) {
+                    relevant = true;
+                    break;
+                }
+            }
+        }
+        if (!relevant || reloadQueued) {
+            return;
+        }
+        reloadQueued = true;
+        SwingUtilities.invokeLater(() -> {
+            reloadQueued = false;
+            reloadIfChanged();
+        });
+    }
+
+    private void reloadIfChanged() {
+        if (program == null || program.isClosed()) {
+            return;
+        }
+        if (snapshot(new PageService(program).loadAll()).equals(snapshot(allPages))) {
+            return;
+        }
+        refresh();
+    }
+
+    /** Every page's stored form, by id: equal snapshots mean nothing a user
+     *  could see has changed. */
+    private static Map<String, String> snapshot(List<KbPage> pages) {
+        Map<String, String> result = new HashMap<>();
+        for (KbPage p : pages) {
+            result.put(p.getId(), KbPageCodec.encode(p));
+        }
+        return result;
     }
 
     public void programClosed() {
         // Normally already flushed by canCloseProgram(); switching between
         // open programs deactivates this one without that call, though.
         closeEditor();
+        detachProgramListener();
         if (syncService != null) {
             syncService.stopWatching();
         }
@@ -321,6 +396,16 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         // Keeps the editor open if this is the page being edited (e.g. the
         // re-select every refresh() does).
         editorController.showPage(page, allPages);
+
+        // The page being edited changed underneath the editor (undo/redo, or
+        // a sync pull). With no typing waiting to be autosaved, show the new
+        // text; with typing pending, the user's text wins and is saved next.
+        if (page.getId().equals(editorController.getEditingPageId()) && !dirty) {
+            String body = page.getMarkdownBody() == null ? "" : page.getMarkdownBody();
+            if (!body.equals(editorController.getEditedText())) {
+                editorController.reloadEditorText(body);
+            }
+        }
     }
 
     // ----------------------------------------------------------------

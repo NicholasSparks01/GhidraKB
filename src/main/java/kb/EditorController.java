@@ -200,6 +200,18 @@ public class EditorController {
         showCard(VIEW_CARD);
     }
 
+    /** Replaces the open editor's text (e.g. after an undo changed the page
+     *  underneath it), keeping the caret as close to where it was as the
+     *  new text allows. Not reported as a user edit. */
+    public void reloadEditorText(String text) {
+        if (!isEditing()) {
+            return;
+        }
+        int caret = editorArea.getCaretPosition();
+        setEditorText(text == null ? "" : text);
+        editorArea.setCaretPosition(Math.min(caret, editorArea.getDocument().getLength()));
+    }
+
     private void setEditorText(String text) {
         settingTextProgrammatically = true;
         try {
