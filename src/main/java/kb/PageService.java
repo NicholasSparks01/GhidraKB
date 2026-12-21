@@ -16,7 +16,10 @@
 package kb;
 
 import ghidra.program.model.listing.Program;
+import kb.links.LinkRewriter;
 import kb.model.KbPage;
+import kb.model.KbReference;
+import kb.model.PageLinks;
 import kb.storage.KbPageStore;
 import kb.storage.Transactions;
 
@@ -50,10 +53,72 @@ public class PageService {
         return page;
     }
 
-    public void rename(KbPage page, String newTitle, String author) {
-        page.setTitle(newTitle);
-        page.touch(author);
-        Transactions.run(program, "Rename Knowledge Base page", () -> store.save(page));
+    /**
+     * Renames a page and, in the same transaction (one undo step), rewrites
+     * every {@code [[page:Old Title]]} link that pointed at it to the new
+     * title. Links by page id need no change. Returns how many pages'
+     * links were rewritten.
+     */
+    public int rename(KbPage page, String newTitle, String author, List<KbPage> allPages) {
+        String oldTitle = page.getTitle();
+        LinkRewriter.Retarget retarget = new LinkRewriter.Retarget(KbReference.Type.PAGE, t -> {
+            KbPage linked = PageLinks.findByRef(allPages, t);
+            return linked != null && linked.getId().equals(page.getId())
+                    && t.trim().equalsIgnoreCase(oldTitle) ? newTitle : null;
+        });
+        List<KbPage> relinked = new ArrayList<>();
+        List<String> newBodies = new ArrayList<>();
+        for (KbPage p : allPages) {
+            String body = p.getMarkdownBody();
+            String rewritten = LinkRewriter.rewrite(body, List.of(retarget));
+            if (rewritten != body) {
+                relinked.add(p);
+                newBodies.add(rewritten);
+            }
+        }
+        Transactions.run(program, "Rename Knowledge Base page", () -> {
+            for (int i = 0; i < relinked.size(); i++) {
+                KbPage p = relinked.get(i);
+                p.setMarkdownBody(newBodies.get(i));
+                p.touch(author);
+                if (p != page) {
+                    store.save(p);
+                }
+            }
+            page.setTitle(newTitle);
+            page.touch(author);
+            store.save(page);
+        });
+        return relinked.size();
+    }
+
+    /**
+     * Applies link retargets (from renames in the Program) to every page
+     * that has a matching link, in one transaction. Returns the number of
+     * pages changed.
+     */
+    public int retargetLinks(List<LinkRewriter.Retarget> retargets, String author) {
+        List<KbPage> changed = new ArrayList<>();
+        List<String> newBodies = new ArrayList<>();
+        for (KbPage p : store.loadAll()) {
+            String body = p.getMarkdownBody();
+            String rewritten = LinkRewriter.rewrite(body, retargets);
+            if (rewritten != body) {
+                changed.add(p);
+                newBodies.add(rewritten);
+            }
+        }
+        if (!changed.isEmpty()) {
+            Transactions.run(program, "Update Knowledge Base links after rename", () -> {
+                for (int i = 0; i < changed.size(); i++) {
+                    KbPage p = changed.get(i);
+                    p.setMarkdownBody(newBodies.get(i));
+                    p.touch(author);
+                    store.save(p);
+                }
+            });
+        }
+        return changed.size();
     }
 
     public void setTags(KbPage page, List<String> tags, String author) {

@@ -30,6 +30,8 @@ import kb.storage.KbLinkResolver;
 import kb.storage.KbPageCodec;
 import kb.storage.KbPageStore;
 import kb.storage.LinkChecker;
+import kb.links.LinkRewriter;
+import kb.links.RenameEvents;
 import kb.sync.ExternalPage;
 import kb.sync.MarkdownSyncEngine;
 import kb.ui.KbPageTransferHandler;
@@ -144,6 +146,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (!linkStatusTimer.isRunning()) {
             linkStatusTimer.start();
         }
+        followRenames(ev);
 
         boolean relevant = ev.contains(DomainObjectEvent.RESTORED);
         if (!relevant && ev.contains(DomainObjectEvent.PROPERTY_CHANGED)) {
@@ -163,6 +166,32 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         SwingUtilities.invokeLater(() -> {
             reloadQueued = false;
             reloadIfChanged();
+        });
+    }
+
+    /** Keeps links working across renames: a function, label, data type or
+     *  category renamed in Ghidra gets the links that named it rewritten
+     *  (as their own undoable step, after the rename's). Undo/redo brings
+     *  no rename records, so it never triggers a rewrite. */
+    private void followRenames(DomainObjectChangedEvent ev) {
+        if (program == null || ev.contains(DomainObjectEvent.RESTORED)) {
+            return;
+        }
+        List<LinkRewriter.Retarget> retargets = RenameEvents.retargets(program, ev);
+        if (retargets.isEmpty()) {
+            return;
+        }
+        Program renamedIn = program;
+        SwingUtilities.invokeLater(() -> {
+            if (program != renamedIn || program.isClosed()) {
+                return;
+            }
+            // Save any typing first, so the rewrite applies to it and the
+            // editor then shows the rewritten text (see onPageSelected).
+            persistNow();
+            if (new PageService(program).retargetLinks(retargets, CurrentUser.get()) > 0) {
+                refresh();
+            }
         });
     }
 
@@ -294,7 +323,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             return;
         }
 
-        new PageService(program).rename(selected, trimmed, CurrentUser.get());
+        persistNow(); // so links in the text being typed are updated too
+        new PageService(program).rename(selected, trimmed, CurrentUser.get(), allPages);
 
         refresh();
         treeController.selectPage(selected.getId());

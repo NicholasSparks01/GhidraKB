@@ -93,6 +93,13 @@ in the tree). Every page shows a **Linked from** list of pages that link
 to it. A link whose target isn't in the program (or Knowledge Base) is
 shown struck through in red; hover it to see why.
 
+Links follow renames. Rename a function, label, data type or data type
+category in Ghidra and every link naming it is rewritten to the new name
+(a separate undo step right after the rename's, so undoing a rename takes
+two undos). Renaming a page rewrites `[[page:Old Title]]` links to it in
+the same step. A link is only rewritten when nothing else still answers
+to the old name.
+
 Fastest way to add a link: right-click in the Listing or Decompiler and
 open the **Knowledge Base** menu. It offers a link to each thing under the
 cursor: the function (or the function an operand calls), the label, the
