@@ -19,7 +19,6 @@ import ghidra.program.model.listing.Program;
 import ghidra.util.Msg;
 import kb.model.KbPage;
 import kb.storage.CurrentUser;
-import kb.storage.KbPageStore;
 
 import java.awt.Desktop;
 import java.io.IOException;
@@ -47,6 +46,12 @@ import java.util.stream.Stream;
  * {@code id} frontmatter field, not its path -- paths are recomputed from
  * current titles/parentage every pass.
  *
+ * Change detection compares content hashes ({@link SyncHashes}) with the
+ * ones recorded when the page and its file last agreed: a page changed if
+ * its title, parent, tags or body did; a file changed if its text or its
+ * place in the folder did. When both changed to the same thing, nothing
+ * needs doing.
+ *
  * Every public entry point here is best-effort and self-contained: I/O
  * failures are logged (Msg.error) rather than thrown, since reconcile()
  * runs automatically after nearly every action in the provider and a
@@ -73,12 +78,24 @@ public class MarkdownSyncEngine {
      *  duplicate of another file's id) -- the NUL can't occur in an id. */
     private static final String UNMATCHED_KEY_PREFIX = "\0file:";
 
-    private final Program program;
-    private final SyncSettings settings;
+    private final PageRepository repo;
+    private final SyncState settings;
+    /** How a file is removed: the OS trash where there is one. */
+    private final FileRemover remover;
+
+    /** Removes a synced file whose page was deleted. */
+    public interface FileRemover {
+        void remove(Path file) throws IOException;
+    }
 
     public MarkdownSyncEngine(Program program) {
-        this.program = program;
-        this.settings = new SyncSettings(program);
+        this(new ProgramPageRepository(program), new SyncSettings(program), MarkdownSyncEngine::trash);
+    }
+
+    public MarkdownSyncEngine(PageRepository repo, SyncState settings, FileRemover remover) {
+        this.repo = repo;
+        this.settings = settings;
+        this.remover = remover;
     }
 
     /**
@@ -136,7 +153,7 @@ public class MarkdownSyncEngine {
             if (Files.isDirectory(root)) {
                 Path file = findFileById(root, page.getId());
                 if (file != null) {
-                    trash(file);
+                    remover.remove(file);
                     Path childrenDir = childrenDirFor(file);
                     if (Files.isDirectory(childrenDir) && isEmptyDir(childrenDir)) {
                         Files.delete(childrenDir);
@@ -161,7 +178,7 @@ public class MarkdownSyncEngine {
         Path root = Paths.get(settings.getFolderPath());
         Files.createDirectories(root);
 
-        KbPageStore store = new KbPageStore(program);
+        PageRepository store = repo;
         List<KbPage> internalPages = store.loadAll();
         Map<String, KbPage> internalById = new HashMap<>();
         for (KbPage p : internalPages) {
@@ -175,15 +192,19 @@ public class MarkdownSyncEngine {
 
         Map<String, ExternalPage> externalById = discoverExternalPages(root, internalById);
 
-        int progTx = program.startTransaction("Sync Knowledge Base with markdown folder");
+        int progTx = store.begin("Sync Knowledge Base with markdown folder");
         int settingsTx = settings.startTransaction();
         boolean success = false;
         try {
             for (KbPage page : internalPages) {
                 ExternalPage ext = externalById.remove(page.getId());
-                long lastSyncedAt = settings.getLastSyncedAt(page.getId());
-                long lastPushMtime = settings.getLastPushMtime(page.getId());
-                boolean everSynced = lastSyncedAt > 0 || lastPushMtime > 0;
+                String id = page.getId();
+                String pageHash = settings.getPageHash(id);
+                String fileHash = settings.getFileHash(id);
+                long lastSyncedAt = settings.getLastSyncedAt(id);
+                long lastPushMtime = settings.getLastPushMtime(id);
+                boolean hashed = pageHash != null && fileHash != null;
+                boolean everSynced = hashed || lastSyncedAt > 0 || lastPushMtime > 0;
 
                 if (ext == null) {
                     if (everSynced) {
@@ -199,10 +220,28 @@ public class MarkdownSyncEngine {
                     continue;
                 }
 
-                boolean internalChanged = page.getLastModifiedAt() > lastSyncedAt;
-                boolean externalChanged = ext.getMtime() > lastPushMtime;
-
-                if (internalChanged && externalChanged) {
+                String fileNow = fileHashes.get(ext.getFile());
+                boolean internalChanged;
+                boolean externalChanged;
+                if (hashed) {
+                    internalChanged = !SyncHashes.page(page).equals(pageHash);
+                    externalChanged = !fileNow.equals(fileHash);
+                } else if (everSynced) {
+                    // Markers from before content hashes: one last time by
+                    // timestamp. Whatever happens, hashes are recorded below.
+                    internalChanged = page.getLastModifiedAt() > lastSyncedAt;
+                    externalChanged = ext.getMtime() > lastPushMtime;
+                } else {
+                    // A file with this page's id that was never synced here
+                    // (the folder was just chosen, say).
+                    internalChanged = true;
+                    externalChanged = true;
+                }
+                if (externalChanged && sameContent(page, ext)) {
+                    // Both sides already agree (e.g. the file only moved
+                    // along with its parent's folder): just remember that.
+                    settings.markSynced(id, SyncHashes.page(page), fileNow, ext.getMtime());
+                } else if (internalChanged && externalChanged) {
                     if (resolver.resolveConflict(page, ext)) {
                         pushPage(root, internalById, page, ext);
                     } else {
@@ -212,6 +251,8 @@ public class MarkdownSyncEngine {
                     pushPage(root, internalById, page, ext);
                 } else if (externalChanged) {
                     pullInto(store, page, ext);
+                } else if (!hashed) {
+                    settings.markSynced(id, SyncHashes.page(page), fileNow, ext.getMtime());
                 }
             }
 
@@ -235,7 +276,7 @@ public class MarkdownSyncEngine {
             success = true;
         } finally {
             settings.endTransaction(settingsTx);
-            program.endTransaction(progTx, success);
+            store.end(progTx, success);
         }
     }
 
@@ -264,9 +305,12 @@ public class MarkdownSyncEngine {
 
         Map<Path, MarkdownFrontmatter> parsed = new HashMap<>();
         Map<Path, Long> mtimes = new HashMap<>();
+        fileHashes = new HashMap<>();
         for (Path file : files) {
-            parsed.put(file, MarkdownFrontmatter.parse(Files.readString(file)));
+            String text = Files.readString(file);
+            parsed.put(file, MarkdownFrontmatter.parse(text));
             mtimes.put(file, Files.getLastModifiedTime(file).toMillis());
+            fileHashes.put(file, SyncHashes.file(relative(root, file), text));
         }
 
         Set<Path> duplicateCopies = findDuplicateCopies(root, files, parsed, mtimes, internalById);
@@ -321,6 +365,8 @@ public class MarkdownSyncEngine {
     /** Folders owned by existing pages, as found by the last
      *  {@link #discoverExternalPages} (see the comment there). */
     private Map<Path, String> knownOwnerIdByFolder = Map.of();
+    /** Each file's {@link SyncHashes#file}, from the last discovery. */
+    private Map<Path, String> fileHashes = Map.of();
 
     private Set<Path> findDuplicateCopies(Path root, List<Path> files, Map<Path, MarkdownFrontmatter> parsed,
             Map<Path, Long> mtimes, Map<String, KbPage> internalById) {
@@ -417,13 +463,38 @@ public class MarkdownSyncEngine {
             fm.extraLines = new ArrayList<>(existing.getExtraFrontmatter());
         }
 
-        Files.writeString(targetFile, fm.render());
+        String text = fm.render();
+        Files.writeString(targetFile, text);
         long mtime = Files.getLastModifiedTime(targetFile).toMillis();
-        settings.markSynced(page.getId(), page.getLastModifiedAt(), mtime);
+        settings.markSynced(page.getId(), SyncHashes.page(page), SyncHashes.file(relative(root, targetFile), text),
+                mtime);
     }
 
-    private void pullInto(KbPageStore store, KbPage page, ExternalPage ext) {
-        page.setTitle(ext.getTitle());
+    /** The title a page gets from its file: the file's name, unless that's
+     *  just the page's own title made safe for a filename (or numbered to
+     *  avoid a clash), in which case the page keeps its title. */
+    static String titleFromFile(KbPage page, ExternalPage ext) {
+        String name = ext.getTitle();
+        String safe = sanitizeFilename(page.getTitle());
+        if (name.equals(safe) || name.matches(java.util.regex.Pattern.quote(safe) + " \\(\\d+\\)")) {
+            return page.getTitle();
+        }
+        return name;
+    }
+
+    /** Whether the file says the same as the page (title, parent, tags and
+     *  body), so pulling it would change nothing. */
+    private static boolean sameContent(KbPage page, ExternalPage ext) {
+        return SyncHashes.page(page).equals(SyncHashes.content(titleFromFile(page, ext), ext.getParentId(),
+                ext.getTags(), ext.getBody()));
+    }
+
+    private static String relative(Path root, Path file) {
+        return root.relativize(file).toString().replace('\\', '/');
+    }
+
+    private void pullInto(PageRepository store, KbPage page, ExternalPage ext) {
+        page.setTitle(titleFromFile(page, ext));
         page.setParentId(ext.getParentId());
         page.setMarkdownBody(ext.getBody());
         page.setTags(ext.getTags());
@@ -432,10 +503,10 @@ public class MarkdownSyncEngine {
         page.setLastModifiedBy(ext.getModifiedBy() != null ? ext.getModifiedBy() : CurrentUser.get());
 
         store.save(page);
-        settings.markSynced(page.getId(), page.getLastModifiedAt(), ext.getMtime());
+        settings.markSynced(page.getId(), SyncHashes.page(page), fileHashes.get(ext.getFile()), ext.getMtime());
     }
 
-    private KbPage createFromExternal(KbPageStore store, ExternalPage ext, String parentId) throws IOException {
+    private KbPage createFromExternal(PageRepository store, ExternalPage ext, String parentId) throws IOException {
         KbPage page = new KbPage(ext.getTitle(), parentId, CurrentUser.get());
         page.setMarkdownBody(ext.getBody());
         page.setTags(ext.getTags());
@@ -456,10 +527,13 @@ public class MarkdownSyncEngine {
         fm.modifiedBy = page.getLastModifiedBy();
         fm.body = ext.getBody();
         fm.extraLines = new ArrayList<>(ext.getExtraFrontmatter());
-        Files.writeString(ext.getFile(), fm.render());
+        String text = fm.render();
+        Files.writeString(ext.getFile(), text);
 
         long mtime = Files.getLastModifiedTime(ext.getFile()).toMillis();
-        settings.markSynced(page.getId(), page.getLastModifiedAt(), mtime);
+        Path root = Paths.get(settings.getFolderPath());
+        settings.markSynced(page.getId(), SyncHashes.page(page), SyncHashes.file(relative(root, ext.getFile()), text),
+                mtime);
         return page;
     }
 
@@ -513,7 +587,7 @@ public class MarkdownSyncEngine {
         return attempt;
     }
 
-    private static String sanitizeFilename(String title) {
+    static String sanitizeFilename(String title) {
         String t = (title == null || title.isBlank()) ? "Untitled" : title.trim();
         return t.replaceAll("[/\\\\:*?\"<>|]", "-");
     }
@@ -528,7 +602,7 @@ public class MarkdownSyncEngine {
         }
     }
 
-    private static void trash(Path file) throws IOException {
+    static void trash(Path file) throws IOException {
         if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.MOVE_TO_TRASH)) {
             if (Desktop.getDesktop().moveToTrash(file.toFile())) {
                 return;

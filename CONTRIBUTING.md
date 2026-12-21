@@ -31,6 +31,9 @@ where a subtle bug would silently corrupt or drop a user's notes:
 - `kb.sync.MarkdownFrontmatter` -- parsing/rendering synced-file frontmatter
 - `kb.sync.SyncPaths` -- which files in the sync folder count as pages
   (hidden folders like `.trash` are skipped)
+- `kb.sync.MarkdownSyncEngine` -- the whole sync against a temp folder, with
+  in-memory `PageRepository` / `SyncState` (pushes, pulls, conflicts, renames,
+  moves, deletes, copies, content-hash change detection)
 - `kb.sync.DuplicateIds` -- which file keeps a page's id when a note was
   copied outside Ghidra
 - `kb.mentions.MentionIndex` -- which pages the "Mentioned here" panel lists

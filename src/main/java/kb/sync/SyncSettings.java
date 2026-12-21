@@ -34,7 +34,7 @@ import ghidra.program.model.listing.ProgramUserData;
  * KB data at all -- which also means none of this requires any change to
  * {@code KbPage}/{@code KbPageStore}.
  */
-public class SyncSettings {
+public class SyncSettings implements SyncState {
 
     private static final String CATEGORY = "Knowledge Base Sync";
     private static final String FOLDER_PATH_KEY = "folderPath";
@@ -46,10 +46,12 @@ public class SyncSettings {
         this.userData = program.getProgramUserData();
     }
 
+    @Override
     public String getFolderPath() {
         return options().getString(FOLDER_PATH_KEY, null);
     }
 
+    @Override
     public boolean isConfigured() {
         String path = getFolderPath();
         return path != null && !path.isEmpty();
@@ -69,27 +71,42 @@ public class SyncSettings {
         options().removeOption(FOLDER_PATH_KEY);
     }
 
+    @Override
+    public String getPageHash(String pageId) {
+        return options().getString(PAGE_PREFIX + pageId + ".pageHash", null);
+    }
+
+    @Override
+    public String getFileHash(String pageId) {
+        return options().getString(PAGE_PREFIX + pageId + ".fileHash", null);
+    }
+
+    @Override
     public long getLastSyncedAt(String pageId) {
         return options().getLong(lastSyncedAtKey(pageId), 0L);
     }
 
+    @Override
     public long getLastPushMtime(String pageId) {
         return options().getLong(lastPushMtimeKey(pageId), 0L);
     }
 
-    /** Records that, as of right now, this page's internal state
-     *  (lastModifiedAt) and its file (mtime) are in agreement. Called
-     *  right after a successful push or pull. Must be called inside a
-     *  transaction. */
-    public void markSynced(String pageId, long lastModifiedAt, long fileMtime) {
-        options().setLong(lastSyncedAtKey(pageId), lastModifiedAt);
-        options().setLong(lastPushMtimeKey(pageId), fileMtime);
+    @Override
+    public void markSynced(String pageId, String pageHash, String fileHash, long fileMtime) {
+        Options options = options();
+        options.setString(PAGE_PREFIX + pageId + ".pageHash", pageHash);
+        options.setString(PAGE_PREFIX + pageId + ".fileHash", fileHash);
+        options.setLong(lastPushMtimeKey(pageId), fileMtime);
+        options.removeOption(lastSyncedAtKey(pageId)); // replaced by pageHash
     }
 
-    /** Must be called inside a transaction. */
+    @Override
     public void clearPageMarkers(String pageId) {
-        options().removeOption(lastSyncedAtKey(pageId));
-        options().removeOption(lastPushMtimeKey(pageId));
+        Options options = options();
+        options.removeOption(lastSyncedAtKey(pageId));
+        options.removeOption(lastPushMtimeKey(pageId));
+        options.removeOption(PAGE_PREFIX + pageId + ".pageHash");
+        options.removeOption(PAGE_PREFIX + pageId + ".fileHash");
     }
 
     private void clearAllPageMarkers() {
@@ -101,10 +118,12 @@ public class SyncSettings {
         }
     }
 
+    @Override
     public int startTransaction() {
         return userData.startTransaction();
     }
 
+    @Override
     public void endTransaction(int txId) {
         userData.endTransaction(txId);
     }
