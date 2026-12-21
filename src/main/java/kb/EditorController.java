@@ -44,6 +44,8 @@ import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
+import ghidra.util.BrowserLoader;
+import kb.model.TaskLists;
 import javax.swing.text.BadLocationException;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -87,6 +89,10 @@ public class EditorController {
         void onAddTag(String tag);
 
         void onRemoveTag(String tag);
+
+        /** A task checkbox was clicked in the rendered (not edited) page;
+         *  {@code line} is the 0-based source line to tick or untick. */
+        void onTaskToggled(int line);
 
         void onLinkActivated(KbReference ref);
 
@@ -586,7 +592,19 @@ public class EditorController {
 
     private void onHyperlinkEvent(HyperlinkEvent e) {
         String desc = e.getDescription();
-        if (desc == null || !desc.startsWith("kb://")) {
+        if (desc == null) {
+            return;
+        }
+        JComponent source = (JComponent) e.getSource();
+        if (desc.startsWith("kb-task://")) {
+            onTaskLinkEvent(e, source, desc);
+            return;
+        }
+        if (desc.startsWith("https://") || desc.startsWith("http://") || desc.startsWith("mailto:")) {
+            onWebLinkEvent(e, source, desc);
+            return;
+        }
+        if (!desc.startsWith("kb://")) {
             return;
         }
         // kb://<type>/<url-encoded target>
@@ -605,11 +623,11 @@ public class EditorController {
         }
 
         if (e.getEventType() == HyperlinkEvent.EventType.ENTERED) {
-            viewerPane.setToolTipText(linkTooltip(refType, type, target));
+            source.setToolTipText(linkTooltip(refType, type, target));
             return;
         }
         if (e.getEventType() == HyperlinkEvent.EventType.EXITED) {
-            viewerPane.setToolTipText(null);
+            source.setToolTipText(null);
             return;
         }
         if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED) {
@@ -620,6 +638,67 @@ public class EditorController {
             return;
         }
         listener.onLinkActivated(new KbReference(refType, target, null));
+    }
+
+    /** A task's checkbox: ticks or unticks that line of the page. While
+     *  editing (clicked in the preview) the edit box's text changes, as an
+     *  ordinary undoable edit that autosaves; otherwise the page is saved
+     *  straight away. */
+    private void onTaskLinkEvent(HyperlinkEvent e, JComponent source, String desc) {
+        if (e.getEventType() == HyperlinkEvent.EventType.ENTERED) {
+            source.setToolTipText("Click to tick or untick this task");
+            return;
+        }
+        if (e.getEventType() == HyperlinkEvent.EventType.EXITED) {
+            source.setToolTipText(null);
+            return;
+        }
+        if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED) {
+            return;
+        }
+        int line;
+        try {
+            line = Integer.parseInt(desc.substring("kb-task://".length()));
+        } catch (NumberFormatException ex) {
+            return;
+        }
+        if (!isEditing()) {
+            listener.onTaskToggled(line);
+            return;
+        }
+        String before = editorArea.getText();
+        String after = TaskLists.toggle(before, line);
+        int at = 0;
+        while (at < before.length() && before.charAt(at) == after.charAt(at)) {
+            at++;
+        }
+        if (at < before.length()) {
+            editorArea.replaceRange(String.valueOf(after.charAt(at)), at, at + 1);
+        }
+    }
+
+    /** A [text](https://...) link: opens in the system browser. */
+    private void onWebLinkEvent(HyperlinkEvent e, JComponent source, String desc) {
+        if (e.getEventType() == HyperlinkEvent.EventType.ENTERED) {
+            source.setToolTipText(desc);
+            return;
+        }
+        if (e.getEventType() == HyperlinkEvent.EventType.EXITED) {
+            source.setToolTipText(null);
+            return;
+        }
+        if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED) {
+            return;
+        }
+        try {
+            if (desc.startsWith("mailto:")) {
+                java.awt.Desktop.getDesktop().mail(new java.net.URI(desc));
+            } else {
+                BrowserLoader.display(new java.net.URI(desc).toURL());
+            }
+        } catch (Exception ex) {
+            Msg.showError(this, component, "Knowledge Base", "Could not open " + desc, ex);
+        }
     }
 
     private String linkTooltip(KbReference.Type refType, String type, String target) {

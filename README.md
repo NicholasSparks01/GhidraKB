@@ -78,9 +78,20 @@ rebindable under **Edit -> Tool Options -> Key Bindings**:
 Double-click a page (or press **Edit**) to start editing. Changes autosave
 as you type; **Done**, or clicking away, commits and re-renders. While
 editing, **Preview** shows the rendered page beside the editor, updating as
-you type (the choice is remembered). Supported
-markdown: `#`/`##`/`###` headings, `**bold**`, `*italic*`, `` `code` ``,
-fenced ` ``` ` blocks, `- `/`1. ` lists, `> ` quotes, `---` rules.
+you type (the choice is remembered).
+
+Supported markdown:
+
+| Write | For |
+|---|---|
+| `#` ... `######` | headings |
+| `**bold**`, `*italic*`, `~~struck~~` | emphasis |
+| `` `code` `` and ` ``` ` fences | code (taken literally) |
+| `- item`, `1. item`, indented to nest | lists |
+| `- [ ] todo`, `- [x] done` | task lists -- click a box to tick it |
+| `\| a \| b \|` then `\|---\|--:\|` | tables (`:--`, `:-:`, `--:` align) |
+| `[text](https://...)` | web links, opened in your browser |
+| `> quote`, `---` | quotes, rules |
 
 Type `[[` to write a link with completion: a list of link types comes up,
 and once you've picked one (or typed e.g. `function:`) it lists that

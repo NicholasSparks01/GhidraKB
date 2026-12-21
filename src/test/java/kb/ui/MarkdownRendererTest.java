@@ -15,6 +15,7 @@
  */
 package kb.ui;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -107,5 +108,81 @@ public class MarkdownRendererTest {
     public void targetIsUrlEncodedSoItRoundTripsThroughTheClickHandler() {
         String html = renderer.render("[[page:C++ notes 100%]]");
         assertTrue(html.contains("href='kb://page/C%2B%2B%20notes%20100%25'"));
+    }
+
+    private String body(String md) {
+        String html = renderer.render(md);
+        return html.substring(html.indexOf("<div class='container'>") + 23, html.lastIndexOf("</div>"));
+    }
+
+    @Test
+    public void allSixHeadingLevels() {
+        String html = body("#### Four\n##### Five\n###### Six ##");
+        assertTrue(html.contains("<h4>Four</h4><h5>Five</h5><h6>Six</h6>"));
+    }
+
+    @Test
+    public void nestedListsFollowIndentation() {
+        assertEquals("<ul><li>a<ul><li>b<ol><li>c</li></ol></li></ul></li><li>d</li></ul>",
+                body("- a\n  - b\n    1. c\n- d"));
+    }
+
+    @Test
+    public void numberedListKeepsItsStartNumber() {
+        assertEquals("<ol start='3'><li>x</li><li>y</li></ol>", body("3. x\n4. y"));
+    }
+
+    @Test
+    public void switchingListKindAtTheSameLevelStartsANewList() {
+        assertEquals("<ul><li>a</li></ul><ol><li>b</li></ol>", body("- a\n1. b"));
+    }
+
+    @Test
+    public void taskItemsLinkTheirSourceLine() {
+        String html = body("Todo\n\n- [ ] audit\n- [x] map");
+        assertTrue(html.contains("href='kb-task://2'>\u2610</a> audit"));
+        assertTrue(html.contains("href='kb-task://3'>\u2611</a> <span class='task-done'>map</span>"));
+    }
+
+    @Test
+    public void webLinksOnlyForWebAndMailSchemes() {
+        String html = body("[docs](https://ghidra-sre.org/x?a=1&b=2) and [bad](javascript:alert(1))");
+        assertTrue(html.contains("<a class='web' href='https://ghidra-sre.org/x?a=1&amp;b=2'>docs</a>"));
+        assertFalse(html.contains("javascript:alert(1)'"));
+        assertTrue(html.contains("[bad](javascript:alert(1))"));
+    }
+
+    @Test
+    public void strikethrough() {
+        assertTrue(body("~~old~~ new").contains("<strike>old</strike> new"));
+    }
+
+    @Test
+    public void codeSpansAreLiteral() {
+        String html = body("`**not bold** [[function:x]]` but **bold**");
+        assertTrue(html.contains("<code>**not bold** [[function:x]]</code> but <b>bold</b>"));
+    }
+
+    @Test
+    public void tablesWithAlignmentAndLinksInCells() {
+        String html = body("| Name | Size |\n|:-|--:|\n| [[datatype:/a/hdr|hdr]] | 0x40 |\n| x \\| y | 8 |");
+        assertTrue(html.contains("<table cellspacing='0' cellpadding='5'><tr><th>Name</th><th align='right'>Size</th></tr>"));
+        assertTrue(html.contains(">hdr</a></td><td align='right'>0x40</td>"));
+        assertTrue(html.contains("<td>x | y</td>"));
+    }
+
+    @Test
+    public void consecutiveQuoteLinesJoin() {
+        assertEquals("<blockquote>one<br>two</blockquote>", body("> one\n> two"));
+    }
+
+    @Test
+    public void unclosedCodeFenceIsClosed() {
+        assertEquals("<pre>x\n</pre>", body("```\nx"));
+    }
+
+    @Test
+    public void pipeLineAboveARuleIsNotATable() {
+        assertEquals("<p>a | b</p><hr>", body("a | b\n---"));
     }
 }

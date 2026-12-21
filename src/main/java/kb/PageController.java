@@ -41,6 +41,7 @@ import kb.sync.MarkdownSyncEngine;
 import kb.ui.KbPageTransferHandler;
 import kb.ui.MentionsPanel;
 import kb.ui.StatusBar;
+import kb.model.TaskLists;
 
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
@@ -615,6 +616,21 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (loc != null && loc.getProgram() == program && loc.getAddress() != null) {
             cursorAddress = loc.getAddress();
         }
+    }
+
+    @Override
+    public void onTaskToggled(int line) {
+        KbPage page = treeController.getSelectedPage();
+        if (page == null || program == null) {
+            return;
+        }
+        String body = page.getMarkdownBody();
+        String toggled = TaskLists.toggle(body, line);
+        if (toggled.equals(body)) {
+            return; // the page changed since it was rendered
+        }
+        new PageService(program).saveBody(page, toggled, CurrentUser.get());
+        refresh();
     }
 
     @Override

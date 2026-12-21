@@ -18,6 +18,10 @@ package kb.ui;
 import kb.model.KbReference;
 
 import java.net.URLEncoder;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.function.Predicate;
@@ -34,13 +38,18 @@ import java.util.regex.Pattern;
  * own kb-link syntax keeps the extension dependency-free and easy to ship.
  *
  * Supported syntax:
- *   # / ## / ###          headings
- *   **bold**, *italic*    inline emphasis
- *   `code`                inline code
+ *   # .. ######           headings
+ *   **bold**, *italic*,   inline emphasis
+ *   ~~strikethrough~~
+ *   `code`                inline code (contents taken literally)
+ *   [text](https://..)    web and mailto links (other schemes stay text)
  *   ```                   fenced code blocks
- *   - item / * item       bullet lists
- *   1. item                numbered lists
- *   > quote               blockquote
+ *   - item / * item       bullet lists, nested by indentation
+ *   1. item               numbered lists (nestable, any start number)
+ *   - [ ] / - [x] task    task items; the box links to kb-task://<line>
+ *   | a | b | + |---|     pipe tables, with :--: alignment
+ *   > quote               blockquotes (consecutive lines join)
+ *   ---                   horizontal rule
  *   [[type:target|label]] kb-links (rendered as <a href="kb://type/target">
  *                         with class 'kb-<type>', the target URL-encoded;
  *                         links the caller reports as broken get class
@@ -100,119 +109,107 @@ public class MarkdownRenderer {
         return buildPage(content);
     }
 
+    private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s+(.*?)(\\s+#+)?\\s*$");
+    private static final Pattern LIST_ITEM = Pattern.compile("^([ \\t]*)([-*+]|(\\d{1,9})[.)])\\s+(.*)$");
+    private static final Pattern TASK = Pattern.compile("^\\[([ xX])\\]\\s+(.*)$");
+    private static final Pattern RULE = Pattern.compile("^(-{3,}|\\*{3,}|_{3,})$");
+    private static final Pattern TABLE_SEPARATOR = Pattern.compile("^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*$");
+    private static final Pattern MD_LINK =
+            Pattern.compile("\\[([^\\[\\]]+)\\]\\(((?:https?://|mailto:)[^)\\s]+)\\)");
+
+    /** One open list in a nest of lists: its item indent and tag. */
+    private record ListLevel(int indent, String tag) {
+    }
+
     private String renderBody(String markdown) {
         StringBuilder html = new StringBuilder();
         String[] lines = markdown.split("\n", -1);
 
         boolean inCodeBlock = false;
-        boolean inList = false;
-        String listTag = "ul";
         boolean inParagraph = false;
+        Deque<ListLevel> lists = new ArrayDeque<>();
 
-        for (String rawLine : lines) {
-            String line = rawLine;
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].endsWith("\r") ? lines[i].substring(0, lines[i].length() - 1) : lines[i];
+            String trimmed = line.trim();
 
-            if (line.trim().startsWith("```")) {
-                if (inCodeBlock) {
-                    html.append("</pre>");
-                    inCodeBlock = false;
-                } else {
-                    closeParagraphIfOpen(html, inParagraph);
-                    inParagraph = false;
-                    html.append("<pre>");
-                    inCodeBlock = true;
-                }
+            if (trimmed.startsWith("```")) {
+                inParagraph = closeParagraph(html, inParagraph);
+                closeLists(html, lists, -1);
+                html.append(inCodeBlock ? "</pre>" : "<pre>");
+                inCodeBlock = !inCodeBlock;
                 continue;
             }
             if (inCodeBlock) {
                 html.append(escapeHtml(line)).append("\n");
                 continue;
             }
-
-            if (line.trim().matches("^-{3,}$")) {
-                closeParagraphIfOpen(html, inParagraph);
-                inParagraph = false;
-
-                if (inList) {
-                    html.append("</").append(listTag).append(">");
-                    inList = false;
-                }
-
+            if (trimmed.isEmpty()) {
+                inParagraph = closeParagraph(html, inParagraph);
+                closeLists(html, lists, -1);
+                continue;
+            }
+            if (RULE.matcher(trimmed).matches()) {
+                inParagraph = closeParagraph(html, inParagraph);
+                closeLists(html, lists, -1);
                 html.append("<hr>");
                 continue;
             }
-
-            if (line.trim().isEmpty()) {
-                if (inList) {
-                    html.append("</").append(listTag).append(">");
-                    inList = false;
-                }
-                closeParagraphIfOpen(html, inParagraph);
-                inParagraph = false;
-                continue;
-            }
-
-            // Headings
-            Matcher heading = Pattern.compile("^(#{1,3})\\s+(.*)$").matcher(line);
+            Matcher heading = HEADING.matcher(trimmed);
             if (heading.matches()) {
-                if (inList) {
-                    html.append("</").append(listTag).append(">");
-                    inList = false;
-                }
-                closeParagraphIfOpen(html, inParagraph);
-                inParagraph = false;
+                inParagraph = closeParagraph(html, inParagraph);
+                closeLists(html, lists, -1);
                 int level = heading.group(1).length();
-                html.append("<h").append(level).append(">")
-                        .append(inline(heading.group(2)))
+                html.append("<h").append(level).append(">").append(inline(heading.group(2)))
                         .append("</h").append(level).append(">");
                 continue;
             }
-
-            // Blockquote
-            if (line.trim().startsWith("> ")) {
-                closeParagraphIfOpen(html, inParagraph);
-                inParagraph = false;
-                html.append("<blockquote>").append(inline(line.trim().substring(2)))
-                        .append("</blockquote>");
-                continue;
-            }
-
-            // Bullet list
-            Matcher bullet = Pattern.compile("^[-*]\\s+(.*)$").matcher(line.trim());
-            if (bullet.matches()) {
-                if (!inList || !listTag.equals("ul")) {
-                    if (inList) {
-                        html.append("</").append(listTag).append(">");
-                    }
-                    html.append("<ul>");
-                    listTag = "ul";
-                    inList = true;
+            if (trimmed.startsWith(">")) {
+                inParagraph = closeParagraph(html, inParagraph);
+                closeLists(html, lists, -1);
+                String quote = trimmed.substring(1).trim();
+                // Consecutive quote lines form one block.
+                StringBuilder block = new StringBuilder(inline(quote));
+                while (i + 1 < lines.length && lines[i + 1].trim().startsWith(">")) {
+                    i++;
+                    block.append("<br>").append(inline(lines[i].trim().substring(1).trim()));
                 }
-                html.append("<li>").append(inline(bullet.group(1))).append("</li>");
+                html.append("<blockquote>").append(block).append("</blockquote>");
+                continue;
+            }
+            if (line.indexOf('|') >= 0 && i + 1 < lines.length && lines[i + 1].indexOf('|') >= 0
+                    && TABLE_SEPARATOR.matcher(lines[i + 1]).matches()) {
+                inParagraph = closeParagraph(html, inParagraph);
+                closeLists(html, lists, -1);
+                i = renderTable(html, lines, i);
                 continue;
             }
 
-            // Numbered list
-            Matcher numbered = Pattern.compile("^\\d+\\.\\s+(.*)$").matcher(line.trim());
-            if (numbered.matches()) {
-                if (!inList || !listTag.equals("ol")) {
-                    if (inList) {
-                        html.append("</").append(listTag).append(">");
-                    }
-                    html.append("<ol>");
-                    listTag = "ol";
-                    inList = true;
+            Matcher item = LIST_ITEM.matcher(line);
+            if (item.matches()) {
+                inParagraph = closeParagraph(html, inParagraph);
+                int indent = indentWidth(item.group(1));
+                String tag = item.group(3) != null ? "ol" : "ul";
+                closeLists(html, lists, indent);
+                if (lists.isEmpty() || indent > lists.peek().indent()) {
+                    openList(html, lists, indent, tag, item.group(3));
+                } else if (!lists.peek().tag().equals(tag)) {
+                    ListLevel level = lists.pop();
+                    html.append("</li></").append(level.tag()).append(">");
+                    openList(html, lists, indent, tag, item.group(3));
+                } else {
+                    html.append("</li>");
                 }
-                html.append("<li>").append(inline(numbered.group(1))).append("</li>");
+                html.append("<li>").append(listItemContent(item.group(4), i));
                 continue;
             }
-
-            if (inList) {
-                html.append("</").append(listTag).append(">");
-                inList = false;
+            if (!lists.isEmpty() && Character.isWhitespace(line.charAt(0))) {
+                // An indented line under a list item continues that item.
+                html.append("<br>").append(inline(trimmed));
+                continue;
             }
+            closeLists(html, lists, -1);
 
-            // Plain paragraph text
             if (!inParagraph) {
                 html.append("<p>");
                 inParagraph = true;
@@ -222,26 +219,155 @@ public class MarkdownRenderer {
             html.append(inline(line));
         }
 
-        if (inList) {
-            html.append("</").append(listTag).append(">");
+        if (inCodeBlock) {
+            html.append("</pre>");
         }
-        closeParagraphIfOpen(html, inParagraph);
-
+        closeLists(html, lists, -1);
+        closeParagraph(html, inParagraph);
         return html.toString();
     }
 
-    private void closeParagraphIfOpen(StringBuilder html, boolean inParagraph) {
-        if (inParagraph) {
-            html.append("</p>");
+    private static void openList(StringBuilder html, Deque<ListLevel> lists, int indent, String tag, String number) {
+        html.append("<").append(tag);
+        if (number != null && !number.equals("1")) {
+            html.append(" start='").append(Integer.parseInt(number)).append("'");
+        }
+        html.append(">");
+        lists.push(new ListLevel(indent, tag));
+    }
+
+    /** Closes open lists nested deeper than {@code indent} (all of them
+     *  for -1), each with the item it's in. */
+    private static void closeLists(StringBuilder html, Deque<ListLevel> lists, int indent) {
+        while (!lists.isEmpty() && lists.peek().indent() > indent) {
+            html.append("</li></").append(lists.pop().tag()).append(">");
         }
     }
 
-    /** Handles inline emphasis, inline code, and kb-links within one line. */
+    private static int indentWidth(String whitespace) {
+        int w = 0;
+        for (char c : whitespace.toCharArray()) {
+            w += c == '\t' ? 4 : 1;
+        }
+        return w;
+    }
+
+    /** A list item's content; "[ ] text" / "[x] text" becomes a task with
+     *  a clickable box that toggles that source line (kb-task://line). */
+    private String listItemContent(String content, int lineIndex) {
+        Matcher task = TASK.matcher(content);
+        if (!task.matches()) {
+            return inline(content);
+        }
+        boolean done = !task.group(1).equals(" ");
+        String box = "<a class='task' href='kb-task://" + lineIndex + "'>" + (done ? "\u2611" : "\u2610") + "</a> ";
+        String text = inline(task.group(2));
+        return box + (done ? "<span class='task-done'>" + text + "</span>" : text);
+    }
+
+    /** Renders a pipe table starting at {@code start} (header row; the
+     *  separator row follows). Returns the index of its last line. */
+    private int renderTable(StringBuilder html, String[] lines, int start) {
+        List<String> header = splitRow(lines[start]);
+        List<String> seps = splitRow(lines[start + 1]);
+        String[] align = new String[header.size()];
+        for (int c = 0; c < align.length; c++) {
+            String sep = c < seps.size() ? seps.get(c).trim() : "";
+            boolean left = sep.startsWith(":");
+            boolean right = sep.endsWith(":");
+            align[c] = left && right ? "center" : right ? "right" : null;
+        }
+        html.append("<table cellspacing='0' cellpadding='5'><tr>");
+        for (int c = 0; c < header.size(); c++) {
+            html.append(cellTag("th", align[c])).append(inline(header.get(c).trim())).append("</th>");
+        }
+        html.append("</tr>");
+        int i = start + 2;
+        for (; i < lines.length && !lines[i].trim().isEmpty() && lines[i].indexOf('|') >= 0; i++) {
+            List<String> cells = splitRow(lines[i]);
+            html.append("<tr>");
+            for (int c = 0; c < header.size(); c++) {
+                String cell = c < cells.size() ? cells.get(c).trim() : "";
+                html.append(cellTag("td", align[c])).append(inline(cell)).append("</td>");
+            }
+            html.append("</tr>");
+        }
+        html.append("</table>");
+        return i - 1;
+    }
+
+    private static String cellTag(String tag, String align) {
+        return align == null ? "<" + tag + ">" : "<" + tag + " align='" + align + "'>";
+    }
+
+    /** Splits a table row on '|', except inside kb-links ([[t:x|label]]),
+     *  code spans, or after a backslash. Outer pipes are optional. */
+    static List<String> splitRow(String row) {
+        String r = row.trim();
+        if (r.startsWith("|")) {
+            r = r.substring(1);
+        }
+        if (r.endsWith("|") && !r.endsWith("\\|")) {
+            r = r.substring(0, r.length() - 1);
+        }
+        List<String> cells = new ArrayList<>();
+        StringBuilder cell = new StringBuilder();
+        boolean inCode = false;
+        int linkDepth = 0;
+        for (int k = 0; k < r.length(); k++) {
+            char ch = r.charAt(k);
+            if (ch == '\\' && k + 1 < r.length() && r.charAt(k + 1) == '|') {
+                cell.append('|');
+                k++;
+            } else if (ch == '`') {
+                inCode = !inCode;
+                cell.append(ch);
+            } else if (!inCode && r.startsWith("[[", k)) {
+                linkDepth++;
+                cell.append("[[");
+                k++;
+            } else if (!inCode && linkDepth > 0 && r.startsWith("]]", k)) {
+                linkDepth--;
+                cell.append("]]");
+                k++;
+            } else if (ch == '|' && !inCode && linkDepth == 0) {
+                cells.add(cell.toString());
+                cell.setLength(0);
+            } else {
+                cell.append(ch);
+            }
+        }
+        cells.add(cell.toString());
+        return cells;
+    }
+
+    private static boolean closeParagraph(StringBuilder html, boolean inParagraph) {
+        if (inParagraph) {
+            html.append("</p>");
+        }
+        return false;
+    }
+
+    /** Inline markup within one line: code spans (whose content is left
+     *  alone), kb-links, [text](url) links to web/mail addresses only,
+     *  **bold**, *italic* and ~~strikethrough~~. */
     private String inline(String text) {
         String escaped = escapeHtml(text);
 
-        // kb-links first, since they contain characters ([[ ]]) we don't
-        // want bold/italic regex accidentally matching inside.
+        // Code spans first, parked behind placeholders, so nothing inside
+        // them is taken as a link or emphasis.
+        List<String> codeSpans = new ArrayList<>();
+        Matcher code = Pattern.compile("`([^`]+)`").matcher(escaped);
+        StringBuilder parked = new StringBuilder();
+        while (code.find()) {
+            code.appendReplacement(parked, Matcher.quoteReplacement("\u0001" + codeSpans.size() + "\u0002"));
+            codeSpans.add("<code>" + code.group(1) + "</code>");
+        }
+        code.appendTail(parked);
+        escaped = parked.toString();
+
+        // kb-links next, since they contain characters ([[ ]]) we don't
+        // want the other patterns matching inside.
         Matcher m = KB_LINK.matcher(escaped);
         StringBuilder sb = new StringBuilder();
         int last = 0;
@@ -265,9 +391,23 @@ public class MarkdownRenderer {
         sb.append(escaped.substring(last));
         String result = sb.toString();
 
+        Matcher link = MD_LINK.matcher(result);
+        StringBuilder linked = new StringBuilder();
+        while (link.find()) {
+            String url = link.group(2).replace("'", "%27");
+            link.appendReplacement(linked, Matcher.quoteReplacement(
+                    "<a class='web' href='" + url + "'>" + link.group(1) + "</a>"));
+        }
+        link.appendTail(linked);
+        result = linked.toString();
+
         result = result.replaceAll("\\*\\*([^*]+)\\*\\*", "<b>$1</b>");
-        result = result.replaceAll("(?<!\\*)\\*([^*]+)\\*(?!\\*)", "<i>$1</i>");
-        result = result.replaceAll("`([^`]+)`", "<code>$1</code>");
+        result = result.replaceAll("(?<!\\*)\\*([^*\\s][^*]*)\\*(?!\\*)", "<i>$1</i>");
+        result = result.replaceAll("~~([^~]+)~~", "<strike>$1</strike>");
+
+        for (int k = 0; k < codeSpans.size(); k++) {
+            result = result.replace("\u0001" + k + "\u0002", codeSpans.get(k));
+        }
         return result;
     }
 
@@ -376,6 +516,7 @@ public class MarkdownRenderer {
         css.append("a.kb-link-broken { background-color: ").append(KbTheme.hex(KbTheme.brokenBackground()))
                 .append("; color: ").append(KbTheme.hex(KbTheme.brokenForeground()))
                 .append("; text-decoration: line-through; }\n");
+        css.append("a.web { color: ").append(accent).append("; text-decoration: underline; }\n");
         css.append(".empty-page { color: ").append(muted).append("; font-style: italic; }\n");
         css.append(".backlinks { margin-top: 18px; color: ").append(muted).append("; }\n");
         css.append(".backlinks-title { font-size: ").append(size - 2).append("px; font-weight: bold; color: ")
