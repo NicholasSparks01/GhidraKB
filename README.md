@@ -279,9 +279,13 @@ Click **Sync Folder** to mirror this Program's pages as real `.md` files
 (e.g. into an Obsidian vault) -- one file per page, sub-pages in a sibling
 folder named after their parent. Sync is two-way and automatic: edit in
 Ghidra or in your markdown editor and the other side picks it up within
-moments, including renames, moves, and tags (via frontmatter). Conflicts,
-deletions, and importing unrelated existing notes always ask for
-confirmation first -- nothing happens silently. Hidden folders such as
+moments, including renames, moves, and tags (via frontmatter). Sync runs
+in the background and compares content, not timestamps, so saving without
+changing anything (or a clock that's off) never counts as an edit.
+Deletions and importing unrelated existing notes always ask first. When a
+page changed on both sides, a dialog shows what differs -- title, tags
+and a line-by-line diff -- and lets you keep Ghidra's version, the file's,
+or **both** (the file's becomes a new page beside the original). Hidden folders such as
 `.obsidian`, `.git`, and `.trash` are ignored, so a note moved to
 Obsidian's trash counts as deleted. Copying a note in your editor creates
 a new page; the original keeps its identity.

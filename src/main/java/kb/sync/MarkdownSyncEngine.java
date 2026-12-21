@@ -63,11 +63,23 @@ public class MarkdownSyncEngine {
     /** Implemented by the UI layer (KnowledgeBaseProvider) so this class
      *  stays Swing-free, mirroring KbPageTransferHandler.Callback /
      *  TagsPanel.Listener elsewhere in this plugin. */
+    /** What to do when a page and its file both changed. */
+    public enum Resolution {
+        /** Write the page to the file. */
+        KEEP_GHIDRA,
+        /** Load the file into the page. */
+        KEEP_FILE,
+        /** Write the page to the file, and keep the file's version as a
+         *  new page next to it. */
+        KEEP_BOTH
+    }
+
+    /** Asked between reading and writing, with no transaction open (and
+     *  possibly not on the Swing thread). */
     public interface ConflictResolver {
         /** Page changed both internally and externally since the last
-         *  sync. Return true to keep the Ghidra version (push), false to
-         *  keep the file version (pull). */
-        boolean resolveConflict(KbPage internalPage, ExternalPage externalPage);
+         *  sync. */
+        Resolution resolveConflict(KbPage internalPage, ExternalPage externalPage);
 
         /** This page's file existed at last sync and is gone now. Return
          *  true to delete the page, false to recreate its file. */
@@ -126,16 +138,18 @@ public class MarkdownSyncEngine {
         return count;
     }
 
-    /** Runs one full reconcile pass. No-op if sync isn't configured for
-     *  this program, or if the folder can't be read/created right now. */
-    public void reconcile(ConflictResolver resolver) {
+    /** Runs one full reconcile pass, and says whether it changed any page
+     *  or file. No-op if sync isn't configured for this program, or if the
+     *  folder can't be read/created right now. */
+    public boolean reconcile(ConflictResolver resolver) {
         if (!settings.isConfigured()) {
-            return;
+            return false;
         }
         try {
-            doReconcile(resolver);
+            return doReconcile(resolver);
         } catch (IOException e) {
             Msg.error(this, "Knowledge Base sync failed", e);
+            return false;
         }
     }
 
@@ -174,12 +188,19 @@ public class MarkdownSyncEngine {
 
     // ----------------------------------------------------------------
 
-    private void doReconcile(ConflictResolver resolver) throws IOException {
+    /** What a pass does with one page, decided before anything is
+     *  written or anyone is asked. */
+    private enum Action { NONE, PUSH, PULL, MARK, CONFLICT, MISSING }
+
+    private record Step(KbPage page, ExternalPage ext, Action action, String planHash) {
+    }
+
+    private boolean doReconcile(ConflictResolver resolver) throws IOException {
         Path root = Paths.get(settings.getFolderPath());
         Files.createDirectories(root);
 
-        PageRepository store = repo;
-        List<KbPage> internalPages = store.loadAll();
+        // 1. Plan: read both sides and decide, writing nothing.
+        List<KbPage> internalPages = repo.loadAll();
         Map<String, KbPage> internalById = new HashMap<>();
         for (KbPage p : internalPages) {
             internalById.put(p.getId(), p);
@@ -189,84 +210,97 @@ public class MarkdownSyncEngine {
         // happens before any descendant tries to independently relocate
         // what's already been moved.
         internalPages.sort(Comparator.comparingInt(p -> depthOf(p, internalById)));
-
         Map<String, ExternalPage> externalById = discoverExternalPages(root, internalById);
+        List<Step> steps = new ArrayList<>();
+        for (KbPage page : internalPages) {
+            ExternalPage ext = externalById.remove(page.getId());
+            steps.add(new Step(page, ext, decide(page, ext), SyncHashes.page(page)));
+        }
+        // Anything left has no matching internal page: a brand-new note, or
+        // a stale/unrecognized id.
+        List<ExternalPage> fresh = new ArrayList<>(externalById.values());
 
-        int progTx = store.begin("Sync Knowledge Base with markdown folder");
+        // 2. Ask, with no transaction open.
+        Map<String, Resolution> resolutions = new HashMap<>();
+        Map<String, Boolean> deletions = new HashMap<>();
+        for (Step step : steps) {
+            if (step.action() == Action.CONFLICT) {
+                resolutions.put(step.page().getId(), resolver.resolveConflict(step.page(), step.ext()));
+            } else if (step.action() == Action.MISSING) {
+                deletions.put(step.page().getId(), resolver.confirmDeleted(step.page()));
+            }
+        }
+        boolean nothingToDo = fresh.isEmpty()
+                && steps.stream().allMatch(st -> st.action() == Action.NONE);
+        if (nothingToDo) {
+            return false;
+        }
+
+        // 3. Apply. A page edited since step 1 (while a question was up, or
+        // by someone else) is left for the next pass.
+        boolean changed = false;
+        int progTx = repo.begin("Sync Knowledge Base with markdown folder");
         int settingsTx = settings.startTransaction();
         boolean success = false;
         try {
-            for (KbPage page : internalPages) {
-                ExternalPage ext = externalById.remove(page.getId());
+            Map<String, String> currentHashes = new HashMap<>();
+            for (KbPage p : repo.loadAll()) {
+                currentHashes.put(p.getId(), SyncHashes.page(p));
+            }
+            for (Step step : steps) {
+                KbPage page = step.page();
                 String id = page.getId();
-                String pageHash = settings.getPageHash(id);
-                String fileHash = settings.getFileHash(id);
-                long lastSyncedAt = settings.getLastSyncedAt(id);
-                long lastPushMtime = settings.getLastPushMtime(id);
-                boolean hashed = pageHash != null && fileHash != null;
-                boolean everSynced = hashed || lastSyncedAt > 0 || lastPushMtime > 0;
-
-                if (ext == null) {
-                    if (everSynced) {
-                        if (resolver.confirmDeleted(page)) {
-                            store.delete(page.getId());
-                            settings.clearPageMarkers(page.getId());
+                if (step.action() == Action.NONE || !step.planHash().equals(currentHashes.get(id))) {
+                    continue;
+                }
+                ExternalPage ext = step.ext();
+                switch (step.action()) {
+                    case MARK -> settings.markSynced(id, step.planHash(), fileHashes.get(ext.getFile()),
+                            ext.getMtime());
+                    case PUSH -> {
+                        pushPage(root, internalById, page, ext);
+                        changed = true;
+                    }
+                    case PULL -> {
+                        pullInto(repo, page, ext);
+                        changed = true;
+                    }
+                    case MISSING -> {
+                        if (deletions.get(id)) {
+                            repo.delete(id);
+                            settings.clearPageMarkers(id);
                         } else {
                             pushPage(root, internalById, page, null);
                         }
-                    } else {
-                        pushPage(root, internalById, page, null);
+                        changed = true;
                     }
-                    continue;
-                }
-
-                String fileNow = fileHashes.get(ext.getFile());
-                boolean internalChanged;
-                boolean externalChanged;
-                if (hashed) {
-                    internalChanged = !SyncHashes.page(page).equals(pageHash);
-                    externalChanged = !fileNow.equals(fileHash);
-                } else if (everSynced) {
-                    // Markers from before content hashes: one last time by
-                    // timestamp. Whatever happens, hashes are recorded below.
-                    internalChanged = page.getLastModifiedAt() > lastSyncedAt;
-                    externalChanged = ext.getMtime() > lastPushMtime;
-                } else {
-                    // A file with this page's id that was never synced here
-                    // (the folder was just chosen, say).
-                    internalChanged = true;
-                    externalChanged = true;
-                }
-                if (externalChanged && sameContent(page, ext)) {
-                    // Both sides already agree (e.g. the file only moved
-                    // along with its parent's folder): just remember that.
-                    settings.markSynced(id, SyncHashes.page(page), fileNow, ext.getMtime());
-                } else if (internalChanged && externalChanged) {
-                    if (resolver.resolveConflict(page, ext)) {
-                        pushPage(root, internalById, page, ext);
-                    } else {
-                        pullInto(store, page, ext);
+                    case CONFLICT -> {
+                        Resolution r = resolutions.get(id);
+                        if (r == Resolution.KEEP_FILE) {
+                            pullInto(repo, page, ext);
+                        } else {
+                            pushPage(root, internalById, page, ext);
+                            if (r == Resolution.KEEP_BOTH) {
+                                keepFileAsNewPage(root, internalById, page, ext);
+                            }
+                        }
+                        changed = true;
                     }
-                } else if (internalChanged) {
-                    pushPage(root, internalById, page, ext);
-                } else if (externalChanged) {
-                    pullInto(store, page, ext);
-                } else if (!hashed) {
-                    settings.markSynced(id, SyncHashes.page(page), fileNow, ext.getMtime());
+                    default -> {
+                    }
                 }
             }
 
-            // Anything left has no matching internal page: a brand-new
-            // note, or a stale/unrecognized id. Parents go first, so a new
-            // note inside a new note's folder nests under the page just
-            // made for it (whose id only exists from this point on).
-            List<ExternalPage> fresh = new ArrayList<>(externalById.values());
+            // New notes. Parents go first, so a new note inside a new note's
+            // folder nests under the page just made for it (whose id only
+            // exists from this point on).
             fresh.sort(Comparator.comparingInt((ExternalPage e) -> e.getFile().getNameCount())
                     .thenComparing(e -> e.getFile().toString()));
             Map<Path, String> owners = new HashMap<>(knownOwnerIdByFolder);
             for (ExternalPage ext : fresh) {
                 String parentId = resolveParentId(ext.getFile().getParent(), root, owners);
-                KbPage created = createFromExternal(store, ext, parentId);
+                KbPage created = createFromExternal(repo, ext, parentId);
+                changed = true;
                 Path folder = childrenDirFor(ext.getFile()).normalize();
                 if (Files.isDirectory(folder)) {
                     owners.put(folder, created.getId());
@@ -276,8 +310,69 @@ public class MarkdownSyncEngine {
             success = true;
         } finally {
             settings.endTransaction(settingsTx);
-            store.end(progTx, success);
+            repo.end(progTx, success);
         }
+        return changed;
+    }
+
+    /** What to do with a page, given its file (null if there's none). */
+    private Action decide(KbPage page, ExternalPage ext) {
+        String id = page.getId();
+        String pageHash = settings.getPageHash(id);
+        String fileHash = settings.getFileHash(id);
+        long lastSyncedAt = settings.getLastSyncedAt(id);
+        long lastPushMtime = settings.getLastPushMtime(id);
+        boolean hashed = pageHash != null && fileHash != null;
+        boolean everSynced = hashed || lastSyncedAt > 0 || lastPushMtime > 0;
+        if (ext == null) {
+            return everSynced ? Action.MISSING : Action.PUSH;
+        }
+        String fileNow = fileHashes.get(ext.getFile());
+        boolean internalChanged;
+        boolean externalChanged;
+        if (hashed) {
+            internalChanged = !SyncHashes.page(page).equals(pageHash);
+            externalChanged = !fileNow.equals(fileHash);
+        } else if (everSynced) {
+            // Markers from before content hashes: one last time by
+            // timestamp. Whatever happens, hashes are recorded after.
+            internalChanged = page.getLastModifiedAt() > lastSyncedAt;
+            externalChanged = ext.getMtime() > lastPushMtime;
+        } else {
+            // A file with this page's id that was never synced here (the
+            // folder was just chosen, say).
+            internalChanged = true;
+            externalChanged = true;
+        }
+        if (externalChanged && sameContent(page, ext)) {
+            // Both sides already agree (e.g. the file only moved along with
+            // its parent's folder): just remember that.
+            return Action.MARK;
+        }
+        if (internalChanged && externalChanged) {
+            return Action.CONFLICT;
+        }
+        if (internalChanged) {
+            return Action.PUSH;
+        }
+        if (externalChanged) {
+            return Action.PULL;
+        }
+        return hashed ? Action.NONE : Action.MARK;
+    }
+
+    /** "Keep both": the file's version becomes a new page next to the
+     *  original, "Title (file version)", with a file of its own. */
+    private void keepFileAsNewPage(Path root, Map<String, KbPage> internalById, KbPage page, ExternalPage ext)
+            throws IOException {
+        KbPage copy = new KbPage(page.getTitle() + " (file version)", page.getParentId(), CurrentUser.get());
+        copy.setMarkdownBody(ext.getBody());
+        copy.setTags(ext.getTags());
+        copy.setLastModifiedAt(parseIsoOr(ext.getModified(), System.currentTimeMillis()));
+        copy.setLastModifiedBy(ext.getModifiedBy() != null ? ext.getModifiedBy() : CurrentUser.get());
+        repo.save(copy);
+        internalById.put(copy.getId(), copy);
+        pushPage(root, internalById, copy, null);
     }
 
     private int depthOf(KbPage page, Map<String, KbPage> byId) {

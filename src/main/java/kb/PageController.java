@@ -114,6 +114,14 @@ public class PageController implements TreeController.SelectionListener, KbPageT
 
     private Program program;
     private SyncService syncService;
+    /** The sync pass running in the background, if any. */
+    private SwingWorker<Boolean, Void> syncWorker;
+    /** Another pass was asked for while one was running. */
+    private boolean syncAgain;
+    /** The Program and its modification number when the last pass ended:
+     *  refresh() skips the folder scan while they're unchanged. */
+    private Program syncedProgram;
+    private long syncedModification = -1;
     private List<KbPage> allPages = List.of();
 
     // [[ completion lists for the open program, and the Listing/Decompiler
@@ -262,6 +270,69 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         return result;
     }
 
+    /** Refresh (F5): reload, and sync with the folder even if nothing
+     *  seems to have changed. */
+    public void refreshAndSync() {
+        syncedProgram = null;
+        refresh();
+    }
+
+    /**
+     * Runs a sync pass in the background (reading the folder, writing files
+     * and pages there; questions are asked on the Swing thread, with no
+     * transaction open). One pass at a time: asking during a pass queues
+     * one more after it. When a pass changed pages, the panel reloads.
+     */
+    void requestSync() {
+        if (program == null || syncService == null || !syncService.isConfigured()) {
+            return;
+        }
+        if (syncWorker != null) {
+            syncAgain = true;
+            return;
+        }
+        Program p = program;
+        SyncService s = syncService;
+        long startModification = p.getModificationNumber();
+        statusBar.setSyncing(true);
+        syncWorker = new SwingWorker<>() {
+            @Override
+            protected Boolean doInBackground() {
+                return s.reconcile(PageController.this);
+            }
+
+            @Override
+            protected void done() {
+                syncWorker = null;
+                statusBar.setSyncing(false);
+                boolean changed = false;
+                try {
+                    changed = get();
+                } catch (Exception e) {
+                    // The program closed mid-pass, say; the engine logs its
+                    // own I/O problems.
+                    Msg.debug(PageController.this, "Knowledge Base sync pass failed", e);
+                }
+                if (p != program || p.isClosed()) {
+                    return;
+                }
+                long now = p.getModificationNumber();
+                syncedProgram = p;
+                syncedModification = now;
+                // Edits made while the pass ran may not have been synced; a
+                // follow-up pass is quiet if there were none.
+                if (syncAgain || now != startModification) {
+                    syncAgain = false;
+                    requestSync();
+                }
+                if (changed) {
+                    refresh();
+                }
+            }
+        };
+        syncWorker.execute();
+    }
+
     public void programClosed() {
         // Normally already flushed by canCloseProgram(); switching between
         // open programs deactivates this one without that call, though.
@@ -281,8 +352,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         editorController.showEmptyState(NO_PROGRAM);
     }
 
-    /** Reloads pages from the program (running a sync reconcile first, if
-     *  configured) and refreshes the tree, restoring whatever page was
+    /** Reloads pages from the program and refreshes the tree (starting a
+     *  background sync pass first if the program changed since the last
+     *  one), restoring whatever page was
      *  selected before the reload so the viewer/breadcrumb/tags panels
      *  pick up anything that changed (e.g. an external sync edit to the
      *  page that's currently open). */
@@ -296,9 +368,10 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (syncService == null) {
             syncService = new SyncService(program);
         }
-        syncService.ensureWatching(this::refresh);
-        if (syncService.isConfigured()) {
-            syncService.reconcile(this);
+        syncService.ensureWatching(this::requestSync);
+        if (syncService.isConfigured()
+                && (syncedProgram != program || program.getModificationNumber() != syncedModification)) {
+            requestSync();
         }
 
         KbPage previouslySelected = treeController.getSelectedPage();
@@ -1045,21 +1118,22 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         }
 
         syncService.setFolderPath(chosenPath);
-        refresh();
+        refreshAndSync();
     }
 
+    /** Asked from the sync pass's thread; shown on the Swing thread. */
     @Override
-    public boolean resolveConflict(KbPage internalPage, ExternalPage externalPage) {
-        int choice = JOptionPane.showOptionDialog(dialogParent,
-                "\"" + internalPage.getTitle() + "\" changed both in Ghidra and in its synced file "
-                        + "since the last sync.\n\nWhich version do you want to keep?",
-                "Knowledge Base Sync Conflict", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
-                null, new Object[] {"Keep Ghidra Version", "Keep File Version"}, "Keep Ghidra Version");
-        return choice != 1;
+    public MarkdownSyncEngine.Resolution resolveConflict(KbPage internalPage, ExternalPage externalPage) {
+        return ghidra.util.Swing.runNow(() -> kb.ui.ConflictDialog.ask(dialogParent, internalPage, externalPage));
     }
 
+    /** Asked from the sync pass's thread; shown on the Swing thread. */
     @Override
     public boolean confirmDeleted(KbPage internalPage) {
+        return ghidra.util.Swing.runNow(() -> askDeleted(internalPage));
+    }
+
+    private boolean askDeleted(KbPage internalPage) {
         int confirm = JOptionPane.showConfirmDialog(dialogParent,
                 "The synced markdown file for \"" + internalPage.getTitle() + "\" is missing -- "
                         + "delete this page from the Knowledge Base too?",

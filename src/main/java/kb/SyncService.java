@@ -82,8 +82,10 @@ public class SyncService {
         return new MarkdownSyncEngine(program).countUnrecognizedFiles(currentPages, folderPath);
     }
 
-    public void reconcile(MarkdownSyncEngine.ConflictResolver resolver) {
-        new MarkdownSyncEngine(program).reconcile(resolver);
+    /** One reconcile pass; true if it changed any page or file. Safe off
+     *  the Swing thread (the resolver is asked from the calling thread). */
+    public boolean reconcile(MarkdownSyncEngine.ConflictResolver resolver) {
+        return new MarkdownSyncEngine(program).reconcile(resolver);
     }
 
     public void notifyPageDeleted(KbPage page) {

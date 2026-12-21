@@ -148,7 +148,10 @@
 
     <P><B>Sync Folder</B> keeps the pages in step with a folder of markdown files, such as an
     Obsidian vault: one file per page, sub-pages in sub-folders. Edits on either side are picked
-    up; a page deleted in the panel moves its file to the folder's <CODE>.trash</CODE>.
+    up in the background, comparing content rather than timestamps. If a page changed on both
+    sides, a dialog shows the differences and offers to keep Ghidra's version, the file's, or both
+    (the file's becomes a new page beside the original). A page deleted in the panel moves its
+    file to the trash.
     <A name="Refresh"></A><B>Refresh</B> (F5) reloads from the program and the folder.</P>
 
     <H2><A name="Discovery"></A>Knowledge Discovery</H2>

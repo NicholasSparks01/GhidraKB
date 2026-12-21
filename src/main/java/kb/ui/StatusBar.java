@@ -27,6 +27,8 @@ public class StatusBar extends JPanel {
 
     private final JLabel left = new JLabel(" ");
     private final JLabel right = new JLabel(" ");
+    private String syncText = " ";
+    private boolean syncing;
 
     public StatusBar() {
         super(new BorderLayout(12, 0));
@@ -55,6 +57,21 @@ public class StatusBar extends JPanel {
                     : java.nio.file.Paths.get(folder).getFileName().toString();
             right.setText("Synced with " + name);
             right.setToolTipText(folder);
+        }
+        syncText = right.getText();
+        showSyncing();
+    }
+
+    /** While a sync pass runs in the background. */
+    public void setSyncing(boolean running) {
+        syncing = running;
+        showSyncing();
+    }
+
+    private void showSyncing() {
+        if (syncText.startsWith("Synced with ")) {
+            right.setText(syncing ? "Syncing with " + syncText.substring("Synced with ".length()) + "\u2026"
+                    : syncText);
         }
     }
 

@@ -156,19 +156,22 @@ public class MarkdownSyncEngineTest {
 
     /** Records what it was asked and answers as told. */
     static final class Answers implements MarkdownSyncEngine.ConflictResolver {
-        boolean keepGhidra = true;
+        MarkdownSyncEngine.Resolution resolution = MarkdownSyncEngine.Resolution.KEEP_GHIDRA;
         boolean deletePage = true;
         final List<String> conflicts = new ArrayList<>();
         final List<String> deletions = new ArrayList<>();
+        java.util.function.IntSupplier openTx = () -> 0;
 
         @Override
-        public boolean resolveConflict(KbPage internalPage, ExternalPage externalPage) {
+        public MarkdownSyncEngine.Resolution resolveConflict(KbPage internalPage, ExternalPage externalPage) {
+            assertEquals("asked inside a transaction", 0, openTx.getAsInt());
             conflicts.add(internalPage.getTitle());
-            return keepGhidra;
+            return resolution;
         }
 
         @Override
         public boolean confirmDeleted(KbPage internalPage) {
+            assertEquals("asked inside a transaction", 0, openTx.getAsInt());
             deletions.add(internalPage.getTitle());
             return deletePage;
         }
@@ -187,6 +190,7 @@ public class MarkdownSyncEngineTest {
         state = new MemoryState();
         state.folder = root.toString();
         answers = new Answers();
+        answers.openTx = () -> pages.openTx;
         engine = new MarkdownSyncEngine(pages, state, Files::deleteIfExists);
     }
 
@@ -316,7 +320,7 @@ public class MarkdownSyncEngineTest {
 
         edit(p, pages, "ghidra side");
         editBody(file("Strings.md"), "file side\n");
-        answers.keepGhidra = true;
+        answers.resolution = MarkdownSyncEngine.Resolution.KEEP_GHIDRA;
         sync();
         assertEquals(List.of("Strings"), answers.conflicts);
         assertEquals("ghidra side", bodyOf(file("Strings.md")).trim());
@@ -324,12 +328,67 @@ public class MarkdownSyncEngineTest {
         answers.conflicts.clear();
         edit(pages.get(p.getId()), pages, "ghidra again");
         editBody(file("Strings.md"), "file again\n");
-        answers.keepGhidra = false;
+        answers.resolution = MarkdownSyncEngine.Resolution.KEEP_FILE;
         sync();
         assertEquals(List.of("Strings"), answers.conflicts);
         assertEquals("file again", pages.get(p.getId()).getMarkdownBody().trim());
         answers.conflicts.clear();
         syncAndSettle();
+    }
+
+    @Test
+    public void keepBothMakesTheFileVersionANewPage() throws IOException {
+        KbPage parent = page("Notes", null, "n");
+        KbPage p = page("Strings", parent, "one", "triage");
+        syncAndSettle();
+        edit(p, pages, "ghidra side");
+        editBody(file("Notes/Strings.md"), "file side\n");
+        answers.resolution = MarkdownSyncEngine.Resolution.KEEP_BOTH;
+        sync();
+        answers.conflicts.clear();
+        syncAndSettle();
+        assertEquals("ghidra side", bodyOf(file("Notes/Strings.md")).trim());
+        assertEquals("ghidra side", pages.get(p.getId()).getMarkdownBody().trim());
+        KbPage copy = pages.byTitle("Strings (file version)");
+        assertEquals("file side", copy.getMarkdownBody().trim());
+        assertEquals(parent.getId(), copy.getParentId());
+        assertEquals(List.of("triage"), copy.getTags());
+        assertEquals(copy.getId(),
+                MarkdownFrontmatter.parse(Files.readString(file("Notes/Strings (file version).md"))).id);
+    }
+
+    @Test
+    public void aPageEditedWhileTheQuestionIsUpIsLeftForTheNextPass() throws IOException {
+        KbPage p = page("Strings", null, "one");
+        KbPage other = page("Other", null, "x");
+        syncAndSettle();
+        edit(p, pages, "ghidra side");
+        editBody(file("Strings.md"), "file side\n");
+        edit(other, pages, "other edit");
+        MarkdownSyncEngine.ConflictResolver meddling = new MarkdownSyncEngine.ConflictResolver() {
+            @Override
+            public MarkdownSyncEngine.Resolution resolveConflict(KbPage internalPage, ExternalPage externalPage) {
+                edit(pages.get(p.getId()), pages, "edited meanwhile");
+                return MarkdownSyncEngine.Resolution.KEEP_FILE;
+            }
+
+            @Override
+            public boolean confirmDeleted(KbPage internalPage) {
+                return false;
+            }
+        };
+        assertTrue(engine.reconcile(meddling));
+        assertEquals("edited meanwhile", pages.get(p.getId()).getMarkdownBody().trim());
+        assertEquals("other edit", bodyOf(file("Other.md")).trim()); // the rest still synced
+    }
+
+    @Test
+    public void aQuietPassSaysSoAndWritesNothing() throws IOException {
+        page("Strings", null, "one");
+        assertTrue(engine.reconcile(answers));
+        int saves = pages.saves;
+        assertFalse(engine.reconcile(answers));
+        assertEquals(saves, pages.saves);
     }
 
     @Test

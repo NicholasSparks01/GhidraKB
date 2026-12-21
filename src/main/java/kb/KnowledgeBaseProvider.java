@@ -262,7 +262,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         DockingAction refreshAction = new DockingAction("Refresh", getOwner()) {
             @Override
             public void actionPerformed(ActionContext context) {
-                pageController.refresh();
+                pageController.refreshAndSync();
             }
         };
         refreshAction.setToolBarData(new ToolBarData(Icons.REFRESH_ICON, syncGroup));
