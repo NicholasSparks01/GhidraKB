@@ -48,7 +48,9 @@ import java.util.regex.Pattern;
  *   1. item               numbered lists (nestable, any start number)
  *   - [ ] / - [x] task    task items; the box links to kb-task://<line>
  *   | a | b | + |---|     pipe tables, with :--: alignment
- *   > quote               blockquotes (consecutive lines join)
+ *   > quote               blockquotes (consecutive lines form one block,
+ *                         itself rendered as markdown)
+ *   > [!warning] Title    callouts (Obsidian's kinds and aliases)
  *   ---                   horizontal rule
  *   [[type:target|label]] kb-links (rendered as <a href="kb://type/target">
  *                         with class 'kb-<type>', the target URL-encoded;
@@ -122,6 +124,12 @@ public class MarkdownRenderer {
     }
 
     private String renderBody(String markdown) {
+        return renderBody(markdown, 0);
+    }
+
+    /** Renders markdown whose first line is line {@code lineOffset} of the
+     *  page (so task boxes inside quotes still name their source line). */
+    private String renderBody(String markdown, int lineOffset) {
         StringBuilder html = new StringBuilder();
         String[] lines = markdown.split("\n", -1);
 
@@ -167,14 +175,30 @@ public class MarkdownRenderer {
             if (trimmed.startsWith(">")) {
                 inParagraph = closeParagraph(html, inParagraph);
                 closeLists(html, lists, -1);
-                String quote = trimmed.substring(1).trim();
-                // Consecutive quote lines form one block.
-                StringBuilder block = new StringBuilder(inline(quote));
+                // Consecutive quote lines form one block, rendered as
+                // markdown in its own right (lists, code, nested quotes).
+                int start = i;
+                List<String> inner = new ArrayList<>();
+                inner.add(unquote(line));
                 while (i + 1 < lines.length && lines[i + 1].trim().startsWith(">")) {
                     i++;
-                    block.append("<br>").append(inline(lines[i].trim().substring(1).trim()));
+                    inner.add(unquote(lines[i]));
                 }
-                html.append("<blockquote>").append(block).append("</blockquote>");
+                Callouts.Header callout = Callouts.parse(inner.get(0));
+                if (callout != null) {
+                    String body = String.join("\n", inner.subList(1, inner.size()));
+                    String kind = callout.kind().name();
+                    html.append("<div class='callout-").append(kind).append("'><div class='callout-title-")
+                            .append(kind).append("'>").append(callout.kind().glyph()).append("&nbsp; ")
+                            .append(inline(callout.title())).append("</div>");
+                    if (!body.isBlank()) {
+                        html.append(renderBody(body, lineOffset + start + 1));
+                    }
+                    html.append("</div>");
+                } else {
+                    html.append("<blockquote>").append(renderBody(String.join("\n", inner), lineOffset + start))
+                            .append("</blockquote>");
+                }
                 continue;
             }
             if (line.indexOf('|') >= 0 && i + 1 < lines.length && lines[i + 1].indexOf('|') >= 0
@@ -200,7 +224,7 @@ public class MarkdownRenderer {
                 } else {
                     html.append("</li>");
                 }
-                html.append("<li>").append(listItemContent(item.group(4), i));
+                html.append("<li>").append(listItemContent(item.group(4), lineOffset + i));
                 continue;
             }
             if (!lists.isEmpty() && Character.isWhitespace(line.charAt(0))) {
@@ -225,6 +249,12 @@ public class MarkdownRenderer {
         closeLists(html, lists, -1);
         closeParagraph(html, inParagraph);
         return html.toString();
+    }
+
+    /** A quote line without its first "&gt;" (and the space after it). */
+    private static String unquote(String line) {
+        String s = line.stripLeading().substring(1);
+        return s.startsWith(" ") ? s.substring(1) : s;
     }
 
     private static void openList(StringBuilder html, Deque<ListLevel> lists, int indent, String tag, String number) {
@@ -500,6 +530,15 @@ public class MarkdownRenderer {
         css.append("blockquote { margin: 8px 0px 8px 0px; padding: 4px 12px; color: ").append(muted)
                 .append("; border-left: 3px solid ").append(accent).append("; background-color: ").append(subtle)
                 .append("; }\n");
+        css.append("blockquote p { margin-top: 2px; margin-bottom: 2px; }\n");
+        for (Callouts.Kind k : Callouts.kinds()) {
+            String strong = KbTheme.hex(KbTheme.hueStrong(k.hue()));
+            css.append(".callout-").append(k.name()).append(" { margin-top: 8px; margin-bottom: 8px; padding: 6px 12px; ")
+                    .append("background-color: ").append(KbTheme.hex(KbTheme.hueBackground(k.hue())))
+                    .append("; border-left: 3px solid ").append(strong).append("; }\n");
+            css.append(".callout-title-").append(k.name()).append(" { color: ").append(strong)
+                    .append("; font-weight: bold; margin-bottom: 2px; }\n");
+        }
         css.append("hr { border-top: 1px solid ").append(border).append("; margin-top: 12px; margin-bottom: 12px; }\n");
         css.append("table { margin-top: 8px; margin-bottom: 8px; border: 1px solid ").append(border).append("; }\n");
         css.append("th { background-color: ").append(subtle).append("; font-weight: bold; text-align: left;"

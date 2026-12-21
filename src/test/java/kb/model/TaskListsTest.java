@@ -46,4 +46,12 @@ public class TaskListsTest {
         assertSame(md, TaskLists.toggle(md, 5));
         assertSame(md, TaskLists.toggle(md, -1));
     }
+
+    @Test
+    public void tasksInsideQuotesAndCallouts() {
+        String md = "> [!todo] Next\n> - [ ] diff the builds\n> > * [x] nested";
+        assertEquals("> [!todo] Next\n> - [x] diff the builds\n> > * [x] nested", TaskLists.toggle(md, 1));
+        assertEquals("> [!todo] Next\n> - [ ] diff the builds\n> > * [ ] nested", TaskLists.toggle(md, 2));
+        assertSame(md, TaskLists.toggle(md, 0));
+    }
 }

@@ -156,6 +156,18 @@ public final class KbTheme {
         return chipForeground(0);
     }
 
+    /** A soft panel background in this hue (callouts, progress bars). */
+    public static Color hueBackground(float hue) {
+        return isDark() ? Color.getHSBColor(hue / 360f, 0.35f, 0.22f)
+                : Color.getHSBColor(hue / 360f, 0.08f, 0.98f);
+    }
+
+    /** A strong color in this hue, readable on {@link #background()}. */
+    public static Color hueStrong(float hue) {
+        return isDark() ? Color.getHSBColor(hue / 360f, 0.55f, 0.92f)
+                : Color.getHSBColor(hue / 360f, 0.85f, 0.70f);
+    }
+
     private static Color chipBackground(float hue) {
         return isDark() ? Color.getHSBColor(hue / 360f, 0.42f, 0.30f)
                 : Color.getHSBColor(hue / 360f, 0.14f, 0.96f);

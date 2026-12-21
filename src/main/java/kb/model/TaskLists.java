@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 public final class TaskLists {
 
     private static final Pattern TASK_LINE =
-            Pattern.compile("^([ \\t]*(?:[-*+]|\\d{1,9}[.)])\\s+\\[)([ xX])(\\].*)$", Pattern.DOTALL); // DOTALL: keep a trailing \r
+            Pattern.compile("^((?:[ \\t]*>[ ]?)*[ \\t]*(?:[-*+]|\\d{1,9}[.)])\\s+\\[)([ xX])(\\].*)$", Pattern.DOTALL); // DOTALL: keep a trailing \r
 
     private TaskLists() {
     }

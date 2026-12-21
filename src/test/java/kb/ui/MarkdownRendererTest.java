@@ -173,7 +173,7 @@ public class MarkdownRendererTest {
 
     @Test
     public void consecutiveQuoteLinesJoin() {
-        assertEquals("<blockquote>one<br>two</blockquote>", body("> one\n> two"));
+        assertEquals("<blockquote><p>one<br>two</p></blockquote>", body("> one\n> two"));
     }
 
     @Test
@@ -184,5 +184,33 @@ public class MarkdownRendererTest {
     @Test
     public void pipeLineAboveARuleIsNotATable() {
         assertEquals("<p>a | b</p><hr>", body("a | b\n---"));
+    }
+
+    @Test
+    public void calloutWithTitleAndMarkdownBody() {
+        String html = body("> [!warning] Unchecked length\n> Copies **len** bytes:\n> - from `src`");
+        assertTrue(html, html.startsWith("<div class='callout-warning'><div class='callout-title-warning'>"));
+        assertTrue(html.contains("&nbsp; Unchecked length</div><p>Copies <b>len</b> bytes:</p><ul><li>from <code>src</code></li></ul></div>"));
+    }
+
+    @Test
+    public void calloutAliasesDefaultTitlesAndUnknownKinds() {
+        assertTrue(body("> [!TLDR]").contains("<div class='callout-abstract'>"));
+        assertTrue(body("> [!faq]- Folded").contains("&nbsp; Folded</div>"));
+        assertTrue(body("> [!tip]").contains("&nbsp; Tip</div>"));
+        String unknown = body("> [!hypothesis]\n> text");
+        assertTrue(unknown.contains("<div class='callout-note'>"));
+        assertTrue(unknown.contains("&nbsp; Hypothesis</div>"));
+    }
+
+    @Test
+    public void tasksInsideCalloutsNameTheirPageLine() {
+        String html = body("intro\n\n> [!todo] Next\n> - [ ] diff the builds");
+        assertTrue(html, html.contains("href='kb-task://3'"));
+    }
+
+    @Test
+    public void nestedQuotes() {
+        assertEquals("<blockquote><p>a</p><blockquote><p>b</p></blockquote></blockquote>", body("> a\n>\n> > b"));
     }
 }

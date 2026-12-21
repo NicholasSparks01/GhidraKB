@@ -101,7 +101,20 @@ Supported markdown:
 | `- [ ] todo`, `- [x] done` | task lists -- click a box to tick it |
 | `\| a \| b \|` then `\|---\|--:\|` | tables (`:--`, `:-:`, `--:` align) |
 | `[text](https://...)` | web links, opened in your browser |
-| `> quote`, `---` | quotes, rules |
+| `> quote`, `---` | quotes (which can hold lists, code, ...), rules |
+| `> [!warning] Title` then `> body` | callouts -- see below |
+
+Callouts use Obsidian's syntax, so they look the same in a synced vault:
+`note`, `abstract`, `info`, `todo`, `tip`, `success`, `question`,
+`warning`, `failure`, `danger`, `bug`, `example` and `quote`, with
+Obsidian's aliases (`caution`, `error`, `faq`, `tldr`, ...). The title is
+optional, and any other kind shows as a note titled with its name:
+
+```markdown
+> [!bug] Length is trusted
+> `read_block` copies `hdr->len` bytes into a 256-byte buffer.
+> - [ ] Check whether the bootloader validates it first
+```
 
 Type `[[` to write a link with completion: a list of link types comes up,
 and once you've picked one (or typed e.g. `function:`) it lists that
