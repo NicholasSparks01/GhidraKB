@@ -484,6 +484,11 @@ public class MarkdownRenderer {
         return buildPage(body);
     }
 
+    /** A page around already-rendered HTML (the dashboard). */
+    public String renderHtml(String bodyHtml) {
+        return buildPage(bodyHtml);
+    }
+
     /** Wraps rendered content in a page whose stylesheet is built from the
      *  current Ghidra theme (see {@link KbTheme}), so pages match light and
      *  dark themes. Swing's HTML renderer understands only a subset of
@@ -564,6 +569,7 @@ public class MarkdownRenderer {
         css.append(".message-title { font-size: ").append(size + 3).append("px; font-weight: bold; color: ")
                 .append(fg).append("; margin-bottom: 4px; }\n");
         css.append(".message-hint { color: ").append(muted).append("; }\n");
+        DashboardRenderer.appendStyles(css, size);
         return css.toString();
     }
 }

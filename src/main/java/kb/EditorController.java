@@ -101,6 +101,15 @@ public class EditorController {
         /** "Edit statuses..." was picked in the status menu. */
         void onEditStatuses();
 
+        /** A status was clicked on the dashboard (show its pages). */
+        void onStatusFilter(String slug);
+
+        /** "+ Page" was clicked for a function on the dashboard. */
+        void onDocumentFunction(String address);
+
+        /** The dashboard needs drawing again (e.g. the theme changed). */
+        void onDashboardStale();
+
         void onLinkActivated(KbReference ref);
 
         /** Double-clicked the rendered view -- switch to editing this page. */
@@ -148,6 +157,7 @@ public class EditorController {
     private JToggleButton previewButton;
     private JEditorPane viewerPane;
     private JScrollPane viewerScroll;
+    private boolean dashboardShown;
     private JTextArea editorArea;
     private JScrollPane editorScroll;
     private JEditorPane previewPane;
@@ -187,6 +197,7 @@ public class EditorController {
      *  header (breadcrumb, byline, tags) and the hidden viewer are updated --
      *  the editor stays open with its text untouched. */
     public void showPage(KbPage page, List<KbPage> allPages) {
+        setDashboardMode(false);
         breadcrumbLabel.setText(buildBreadcrumb(page, allPages));
         titleLabel.setText(page.getTitle());
         lastModifiedLabel.setText(buildLastModifiedText(page));
@@ -285,7 +296,47 @@ public class EditorController {
 
     /** Shows a message instead of a page. The text before the first blank
      *  line is its title; anything after is a hint under it. */
+    /**
+     * Shows the dashboard (already-rendered body HTML) under a "Dashboard"
+     * header. Showing it again keeps the scroll position, so figures filled
+     * in from the background don't jump the view.
+     */
+    public void showDashboard(String bodyHtml, String subtitle) {
+        boolean again = dashboardShown;
+        exitEditMode();
+        shownPage = null;
+        shownMessage = null;
+        linkChecker = null;
+        shownBrokenLinks = Set.of();
+        setDashboardMode(true);
+        breadcrumbLabel.setText("Knowledge Base");
+        titleLabel.setText("Dashboard");
+        lastModifiedLabel.setText(subtitle);
+        setHeaderVisible(true);
+        Point scroll = viewerScroll.getViewport().getViewPosition();
+        viewerPane.setText(renderer.renderHtml(bodyHtml));
+        if (again) {
+            javax.swing.SwingUtilities.invokeLater(() -> viewerScroll.getViewport().setViewPosition(scroll));
+        } else {
+            viewerPane.setCaretPosition(0);
+        }
+    }
+
+    public boolean isShowingDashboard() {
+        return dashboardShown;
+    }
+
+    private void setDashboardMode(boolean on) {
+        dashboardShown = on;
+        tagsPanel.setVisible(!on);
+        editButton.setVisible(!on);
+        if (on) {
+            previewButton.setVisible(false);
+        }
+    }
+
     public void showEmptyState(String message) {
+        setDashboardMode(false);
         shownPage = null;
         linkChecker = null;
         shownBrokenLinks = Set.of();
@@ -321,6 +372,8 @@ public class EditorController {
             }
         } else if (shownMessage != null) {
             renderMessage();
+        } else if (dashboardShown) {
+            listener.onDashboardStale();
         }
     }
 
@@ -612,6 +665,10 @@ public class EditorController {
             onTaskLinkEvent(e, source, desc);
             return;
         }
+        if (desc.startsWith("kb-tag://") || desc.startsWith("kb-status://") || desc.startsWith("kb-new://")) {
+            onDashboardLinkEvent(e, source, desc);
+            return;
+        }
         if (desc.startsWith("https://") || desc.startsWith("http://") || desc.startsWith("mailto:")) {
             onWebLinkEvent(e, source, desc);
             return;
@@ -686,6 +743,34 @@ public class EditorController {
         }
         if (at < before.length()) {
             editorArea.replaceRange(String.valueOf(after.charAt(at)), at, at + 1);
+        }
+    }
+
+    /** The dashboard's own links: show a tag's or status's pages, or
+     *  document a function. */
+    private void onDashboardLinkEvent(HyperlinkEvent e, JComponent source, String desc) {
+        int colon = desc.indexOf("://");
+        String scheme = desc.substring(0, colon);
+        String value = java.net.URLDecoder.decode(desc.substring(colon + 3), java.nio.charset.StandardCharsets.UTF_8);
+        if (e.getEventType() == HyperlinkEvent.EventType.ENTERED) {
+            source.setToolTipText(switch (scheme) {
+                case "kb-tag" -> "Show the pages tagged \u201c" + value + "\u201d";
+                case "kb-status" -> "Show the pages with this status";
+                default -> "Create a page about this function";
+            });
+            return;
+        }
+        if (e.getEventType() == HyperlinkEvent.EventType.EXITED) {
+            source.setToolTipText(null);
+            return;
+        }
+        if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED) {
+            return;
+        }
+        switch (scheme) {
+            case "kb-tag" -> listener.onTagClicked(value);
+            case "kb-status" -> listener.onStatusFilter(value);
+            default -> listener.onDocumentFunction(value);
         }
     }
 

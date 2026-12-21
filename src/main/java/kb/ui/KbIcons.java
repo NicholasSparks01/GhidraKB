@@ -115,6 +115,17 @@ public final class KbIcons {
         g.fillOval(4, 4, 3, 3);
     });
 
+    /** Four tiles: the dashboard. */
+    public static final Icon DASHBOARD = new Painted(16, (g, c) -> {
+        Color fill = KbTheme.blend(KbTheme.accent(), KbTheme.background(), KbTheme.isDark() ? 0.15 : 0.0);
+        g.setColor(fill);
+        g.fillRoundRect(2, 2, 5, 7, 2, 2);
+        g.fillRoundRect(9, 2, 5, 4, 2, 2);
+        g.setColor(KbTheme.blend(fill, KbTheme.background(), 0.35));
+        g.fillRoundRect(2, 11, 5, 3, 2, 2);
+        g.fillRoundRect(9, 8, 5, 6, 2, 2);
+    });
+
     /** A colored dot (menus, legends). */
     public static Icon dot(Color color) {
         return new Painted(12, (g, c) -> {

@@ -76,6 +76,7 @@ rebindable under **Edit -> Tool Options -> Key Bindings**:
 
 | Default | Action |
 |---|---|
+| Ctrl+Shift+D | Dashboard |
 | Ctrl+Shift+N | New Page |
 | Ctrl+Alt+N | New Sub-Page |
 | Ctrl+E | Edit the page / finish editing |
@@ -185,6 +186,24 @@ are, best match first:
 Click a page (or select it and press Enter) to open it. Hover for the
 links that matched. New links in a page you're editing show up once you
 leave the editor.
+
+## Dashboard
+
+With no page selected -- or after clicking **Dashboard** in the toolbar
+(Ctrl+Shift+D) -- the panel shows an overview of the Knowledge Base:
+
+- **Figures**: pages and links, how many pages are finished, open tasks,
+  and coverage (how many of the program's functions have a page).
+- **Status**: a bar split by status, with a count for each; click one to
+  list its pages.
+- **Tags**: each tag's page count and how many of those are finished,
+  as a progress bar; click a tag to list its pages.
+- **Tasks**: all `- [ ]` tasks together, and the pages with open ones.
+- **Worth documenting next** (with Knowledge Discovery on): see below.
+- **Recently edited** pages, and pages with **broken links**.
+
+Coverage and suggestions walk the program's functions, so they're worked
+out in the background and filled in a moment later.
 
 ## Statuses
 

@@ -169,6 +169,19 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         String pageGroup = "1_page";
         String syncGroup = "2_sync";
 
+        DockingAction dashboardAction = new DockingAction("Dashboard", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.showDashboard();
+            }
+        };
+        dashboardAction.setToolBarData(new ToolBarData(KbIcons.DASHBOARD, "0_home"));
+        dashboardAction.setDescription("Show the dashboard: statuses, tags, tasks, coverage and suggestions");
+        dashboardAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_D,
+                DockingUtils.CONTROL_KEY_MODIFIER_MASK | InputEvent.SHIFT_DOWN_MASK));
+        dashboardAction.setHelpLocation(help("Dashboard"));
+        addLocalAction(dashboardAction);
+
         DockingAction newPageAction = new DockingAction("New Page", getOwner()) {
             @Override
             public void actionPerformed(ActionContext context) {

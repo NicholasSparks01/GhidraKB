@@ -39,6 +39,9 @@ where a subtle bug would silently corrupt or drop a user's notes:
 - `kb.ui.PageQuery` -- parsing the tree's search box (`tag:` terms)
 - `kb.model.TaskLists` -- ticking `- [ ]` task items
 - `kb.model.PageTemplates` -- new-page templates
+- `kb.model.PageStatus` -- statuses as `status/` tags, and the configurable workflow
+- `kb.dashboard.DashboardStats` -- the dashboard's page figures
+- `kb.discovery.Discovery` -- ranking what to document next; `KnowledgeMap`
 - `kb.PageService.subtree` -- what a recursive delete takes, children first
 - `kb.links.LinkCompletion` -- what `[[` completion offers at the caret, its
   ranking, and the edit accepting a suggestion makes

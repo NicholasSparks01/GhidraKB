@@ -48,6 +48,14 @@ public class TaskListsTest {
     }
 
     @Test
+    public void countsTasksOutsideCodeFences() {
+        String md = "- [x] a\n- [ ] b\n```\n- [ ] not a task\n```\n> - [X] c\n- plain";
+        assertEquals(new TaskLists.Progress(2, 3), TaskLists.count(md));
+        assertEquals(1, TaskLists.count(md).open());
+        assertEquals(new TaskLists.Progress(0, 0), TaskLists.count(null));
+    }
+
+    @Test
     public void tasksInsideQuotesAndCallouts() {
         String md = "> [!todo] Next\n> - [ ] diff the builds\n> > * [x] nested";
         assertEquals("> [!todo] Next\n> - [x] diff the builds\n> > * [x] nested", TaskLists.toggle(md, 1));

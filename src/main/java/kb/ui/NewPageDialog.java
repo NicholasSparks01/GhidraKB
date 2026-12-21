@@ -49,13 +49,20 @@ public final class NewPageDialog {
      * the new one goes under. Returns null if cancelled or left untitled.
      */
     public static Choice show(Component parent, String parentTitle, PageTemplates.Context ctx) {
+        return show(parent, parentTitle, ctx, null);
+    }
+
+    /** As {@link #show(Component, String, PageTemplates.Context)}, starting
+     *  on {@code template} (null: the last one used). */
+    public static Choice show(Component parent, String parentTitle, PageTemplates.Context ctx,
+            Template template) {
         JTextField titleField = new JTextField(28);
         JComboBox<Template> templateBox = new JComboBox<>(PageTemplates.ALL.toArray(new Template[0]));
         JLabel description = new JLabel(" ");
         description.setForeground(KbTheme.muted());
 
         String last = ghidra.framework.preferences.Preferences.getProperty(TEMPLATE_PREF);
-        templateBox.setSelectedItem(PageTemplates.named(last));
+        templateBox.setSelectedItem(template != null ? template : PageTemplates.named(last));
 
         // A template can suggest a title (e.g. the cursor's function); fill
         // it in only while the user hasn't typed one of their own.
@@ -127,9 +134,9 @@ public final class NewPageDialog {
         if (result != JOptionPane.OK_OPTION || title.isEmpty()) {
             return null;
         }
-        Template template = (Template) templateBox.getSelectedItem();
-        ghidra.framework.preferences.Preferences.setProperty(TEMPLATE_PREF, template.name());
+        Template chosen = (Template) templateBox.getSelectedItem();
+        ghidra.framework.preferences.Preferences.setProperty(TEMPLATE_PREF, chosen.name());
         ghidra.framework.preferences.Preferences.store();
-        return new Choice(title, template);
+        return new Choice(title, chosen);
     }
 }

@@ -43,6 +43,15 @@ import kb.ui.MentionsPanel;
 import kb.ui.StatusBar;
 import kb.model.TaskLists;
 import kb.model.PageStatus;
+import kb.dashboard.DashboardStats;
+import kb.discovery.Discovery;
+import kb.discovery.DiscoveryService;
+import kb.discovery.KnowledgeMap;
+import kb.discovery.KnowledgeMapBuilder;
+import kb.storage.KbTargets;
+import kb.ui.DashboardRenderer;
+import ghidra.util.task.TaskMonitor;
+import javax.swing.SwingWorker;
 import kb.model.PageTemplates;
 import kb.ui.NewPageDialog;
 import ghidra.program.model.listing.Function;
@@ -88,6 +97,20 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     private MentionsController mentionsController;
     private StatusBar statusBar;
     private KbOptions options;
+
+    // Dashboard figures that walk the program, and the knowledge map they
+    // (and Knowledge Discovery) are built from; see showDashboard().
+    private DashboardRenderer.ProgramFacts dashboardFacts;
+    private long dashboardFactsKey = -1;
+    private Program dashboardFactsProgram;
+    private boolean dashboardFactsDiscovery;
+    private SwingWorker<DashboardRenderer.ProgramFacts, Void> dashboardWorker;
+    private long dashboardWorkerKey = -1;
+    private Program dashboardWorkerProgram;
+    private final Object knowledgeLock = new Object();
+    private KnowledgeMap knowledge;
+    private Program knowledgeProgram;
+    private long knowledgeKey = -1;
 
     private Program program;
     private SyncService syncService;
@@ -292,7 +315,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
                     "Start your Knowledge Base\n\nCreate the first page with the New Page button above,"
                             + "\nor right-click in the page list.");
         } else if (previouslySelectedId == null) {
-            editorController.showEmptyState("No page selected\n\nPick a page on the left, or create a new one.");
+            showDashboard();
         } else if (allPages.stream().anyMatch(p -> p.getId().equals(previouslySelectedId))) {
             // selectedPage is otherwise a stale snapshot from the load
             // before this one -- re-selecting re-fires the tree selection
@@ -309,18 +332,26 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     // --------------------------------------
 
     public void createPage(String parentId) {
+        createPage(parentId, cursorAddress, null);
+    }
+
+    /** Creates a page, with templates filled in for the function at
+     *  {@code at} (null: none) and the dialog starting on {@code template}
+     *  (null: the last one used). */
+    private void createPage(String parentId, Address at, PageTemplates.Template template) {
         if (program == null) {
             Msg.showWarn(this, dialogParent, "Knowledge Base", "Open a program first.");
             return;
         }
         KbPage parent = parentId == null ? null : findPage(parentId);
+        PageTemplates.Context context = templateContext(at);
         NewPageDialog.Choice choice = NewPageDialog.show(dialogParent,
-                parent == null ? null : parent.getTitle(), templateContext());
+                parent == null ? null : parent.getTitle(), context, template);
         if (choice == null) {
             return;
         }
 
-        String body = choice.template().render(templateContext());
+        String body = choice.template().render(context);
         KbPage page = new PageService(program).createPage(choice.title(), parentId, CurrentUser.get(), body);
 
         refresh();
@@ -332,12 +363,12 @@ public class PageController implements TreeController.SelectionListener, KbPageT
 
     /** What a template can fill in: the function at the cursor and its
      *  address (if the cursor is in this program), and today's date. */
-    private PageTemplates.Context templateContext() {
+    private PageTemplates.Context templateContext(Address at) {
         String functionName = null;
         String address = null;
-        if (program != null && cursorAddress != null) {
-            address = cursorAddress.toString();
-            Function f = program.getFunctionManager().getFunctionContaining(cursorAddress);
+        if (program != null && at != null) {
+            address = at.toString();
+            Function f = program.getFunctionManager().getFunctionContaining(at);
             if (f != null) {
                 functionName = f.getName(true);
             }
@@ -694,6 +725,120 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         editorController.setWorkflow(options.workflow());
         treeController.setWorkflow(options.workflow());
         refresh();
+    }
+
+    @Override
+    public void onStatusFilter(String slug) {
+        treeController.filterByStatus(slug);
+    }
+
+    @Override
+    public void onDocumentFunction(String address) {
+        Address at = program == null ? null : KbTargets.parseAddress(program, address);
+        if (at != null) {
+            createPage(null, at, PageTemplates.FUNCTION);
+        }
+    }
+
+    @Override
+    public void onDashboardStale() {
+        if (editorController.isShowingDashboard()) {
+            showDashboard();
+        }
+    }
+
+    // ----------------------------------------------------------------
+    // Dashboard
+    // ----------------------------------------------------------------
+
+    /** Shows the dashboard: figures from the pages at once; coverage and
+     *  suggestions (which walk the program) from the background, cached
+     *  until the program next changes. */
+    public void showDashboard() {
+        if (program == null || allPages.isEmpty()) {
+            refresh();
+            return;
+        }
+        if (editorController.isEditing()) {
+            closeEditor();
+        }
+        treeController.clearSelection();
+        boolean discovery = options == null || options.discoveryEnabled();
+        long key = program.getModificationNumber();
+        DashboardRenderer.ProgramFacts facts = DashboardRenderer.ProgramFacts.PENDING;
+        if (dashboardFacts != null && dashboardFactsProgram == program && dashboardFactsKey == key
+                && dashboardFactsDiscovery == discovery) {
+            facts = dashboardFacts;
+        } else {
+            computeDashboardFacts(key, discovery);
+        }
+        PageStatus.Workflow workflow = options == null ? PageStatus.Workflow.parse(null) : options.workflow();
+        DashboardStats stats = DashboardStats.compute(allPages, workflow, newLinkChecker(allPages));
+        editorController.showDashboard(DashboardRenderer.render(stats, facts, discovery, System.currentTimeMillis()),
+                program.getName());
+    }
+
+    private void computeDashboardFacts(long key, boolean discovery) {
+        if (dashboardWorker != null && dashboardWorkerKey == key && dashboardWorkerProgram == program) {
+            return; // already on it
+        }
+        Program p = program;
+        List<KbPage> pages = allPages;
+        dashboardWorkerKey = key;
+        dashboardWorkerProgram = p;
+        SwingWorker<DashboardRenderer.ProgramFacts, Void> worker = new SwingWorker<>() {
+            @Override
+            protected DashboardRenderer.ProgramFacts doInBackground() {
+                KnowledgeMap map = knowledgeMap(p, pages);
+                DiscoveryService.Coverage coverage = DiscoveryService.coverage(p, map, TaskMonitor.DUMMY);
+                List<Discovery.Suggestion> next = discovery
+                        ? DiscoveryService.next(p, map, 10, TaskMonitor.DUMMY)
+                        : List.of();
+                return new DashboardRenderer.ProgramFacts(coverage, next);
+            }
+
+            @Override
+            protected void done() {
+                if (dashboardWorker != this) {
+                    return;
+                }
+                dashboardWorker = null;
+                try {
+                    dashboardFacts = get();
+                    dashboardFactsKey = key;
+                    dashboardFactsProgram = p;
+                    dashboardFactsDiscovery = discovery;
+                } catch (Exception e) {
+                    // The program changed or closed underneath: try again on
+                    // the next refresh rather than showing an error.
+                    Msg.debug(PageController.this, "Could not compute dashboard figures", e);
+                    return;
+                }
+                if (program == p && editorController.isShowingDashboard()) {
+                    showDashboard();
+                }
+            }
+        };
+        dashboardWorker = worker;
+        worker.execute();
+    }
+
+    /** Which functions and types the pages cover, cached per program
+     *  modification (page edits change it too). Safe from any thread. */
+    KnowledgeMap knowledgeMap(Program p, List<KbPage> pages) {
+        long key = p.getModificationNumber();
+        synchronized (knowledgeLock) {
+            if (knowledge != null && knowledgeProgram == p && knowledgeKey == key) {
+                return knowledge;
+            }
+        }
+        KnowledgeMap built = KnowledgeMapBuilder.build(p, pages);
+        synchronized (knowledgeLock) {
+            knowledge = built;
+            knowledgeProgram = p;
+            knowledgeKey = key;
+        }
+        return built;
     }
 
     @Override
