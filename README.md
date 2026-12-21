@@ -150,8 +150,8 @@ export GHIDRA_INSTALL_DIR=/path/to/ghidra_install
 ./gradlew test
 ```
 
-CI builds against a pinned Ghidra release and attaches the zip to GitHub
-Releases. See [CONTRIBUTING.md](CONTRIBUTING.md) for more.
+CI runs the unit tests, builds against a pinned Ghidra release, and attaches
+the zip to GitHub Releases. See [CONTRIBUTING.md](CONTRIBUTING.md) for more.
 
 ## License
 

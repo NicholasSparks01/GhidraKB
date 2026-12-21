@@ -1,9 +1,10 @@
 name: Build & Release
 
-# Builds the GhidraKB extension against a pinned Ghidra release. On a GitHub
-# Release, the built .zip is attached to that release so users can download it
-# straight from the Releases page. Also runs on pushes/PRs to catch build
-# breaks early, and can be triggered manually.
+# Runs the unit tests and builds the GhidraKB extension against a pinned
+# Ghidra release. On a GitHub Release, the built .zip is attached to that
+# release so users can download it straight from the Releases page. Also
+# runs on pushes/PRs to catch test failures and build breaks early, and can
+# be triggered manually.
 #
 # Ghidra extensions are version-locked to the Ghidra they are built against,
 # so GHIDRA_VERSION is pinned here rather than tracking "latest". Bump it in
@@ -56,6 +57,19 @@ jobs:
           # The zip extracts to a single ghidra_<version>_PUBLIC directory.
           GHIDRA_DIR=$(find "$HOME/ghidra" -maxdepth 1 -type d -name 'ghidra_*_PUBLIC')
           echo "GHIDRA_INSTALL_DIR=$GHIDRA_DIR" >> "$GITHUB_ENV"
+
+      # Unit tests for the pure (Program-free) storage, sync and rendering
+      # logic. Run before the build so a red test never produces a release zip.
+      - name: Run unit tests
+        run: ./gradlew test --console=plain
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: build/reports/tests/test/
+          if-no-files-found: ignore
 
       - name: Build extension
         run: ./gradlew buildExtension --console=plain
