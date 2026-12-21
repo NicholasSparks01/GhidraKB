@@ -35,13 +35,15 @@ import java.util.function.Predicate;
  * exactly when clicking it would fail.
  *
  * Make one per render: it caches the Program's bookmark categories, which
- * would otherwise mean a pass over every bookmark per bookmark link.
+ * would otherwise mean a pass over every bookmark per bookmark link, and
+ * an index of the pages for page links.
  */
 public final class LinkChecker implements Predicate<KbReference> {
 
     private final Program program;
     private final List<KbPage> allPages;
     private Set<String> bookmarkCategories;
+    private PageLinks.Index pageIndex;
 
     public LinkChecker(Program program, List<KbPage> allPages) {
         this.program = program;
@@ -61,7 +63,7 @@ public final class LinkChecker implements Predicate<KbReference> {
         String target = ref.getTarget();
         try {
             return switch (ref.getType()) {
-                case PAGE -> PageLinks.findByRef(allPages, target) != null;
+                case PAGE -> pageIndex().find(target) != null;
                 case ADDRESS -> {
                     Address addr = KbTargets.parseAddress(program, target);
                     yield addr != null && program.getMemory().contains(addr);
@@ -87,6 +89,13 @@ public final class LinkChecker implements Predicate<KbReference> {
             case DATATYPE -> "No data type at this path";
             case BOOKMARK -> "No bookmarks in this category";
         } + ": " + ref.getTarget();
+    }
+
+    private PageLinks.Index pageIndex() {
+        if (pageIndex == null) {
+            pageIndex = new PageLinks.Index(allPages);
+        }
+        return pageIndex;
     }
 
     private Set<String> bookmarkCategories() {

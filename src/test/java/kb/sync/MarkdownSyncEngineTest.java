@@ -160,7 +160,7 @@ public class MarkdownSyncEngineTest {
         boolean deletePage = true;
         final List<String> conflicts = new ArrayList<>();
         final List<String> deletions = new ArrayList<>();
-        java.util.function.IntSupplier openTx = () -> 0;
+        java.util.function.IntSupplier openTx = () -> 0; // set by the test that owns it
 
         @Override
         public MarkdownSyncEngine.Resolution resolveConflict(KbPage internalPage, ExternalPage externalPage) {

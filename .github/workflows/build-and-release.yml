@@ -1,11 +1,11 @@
 name: Build & Release
 
-# Runs the unit tests and builds the GhidraKB extension against a pinned
-# Ghidra release, on every push/PR to main (and on demand).
+# Runs the unit tests and builds the GhidraKB extension against each Ghidra
+# release in the build matrix, on every push/PR to main (and on demand).
 #
 # Every push to main that changes what ships is released automatically: the
 # "release" job tags the commit (vMAJOR.MINOR.PATCH, patch bump by default)
-# and publishes a GitHub Release with the zip. See
+# and publishes a GitHub Release with one zip per Ghidra version. See
 # .github/scripts/plan-release.sh for the versioning rules, including
 # "#minor" / "#major" / "[skip release]" in commit messages.
 #
@@ -14,8 +14,9 @@ name: Build & Release
 # caused by GITHUB_TOKEN don't start new workflow runs.
 #
 # Ghidra extensions are version-locked to the Ghidra they are built against,
-# so GHIDRA_VERSION is pinned here rather than tracking "latest". Bump it in
-# lockstep when you move GhidraKB to a newer Ghidra.
+# so each supported release is listed in the matrix rather than tracking
+# "latest". Add new Ghidra releases there (and to GHIDRA_VERSIONS); drop the
+# oldest when it stops building.
 
 on:
   push:
@@ -27,20 +28,34 @@ on:
   workflow_dispatch:
 
 env:
-  GHIDRA_VERSION: "12.1.3"
+  # For the release notes; keep in step with the matrix below.
+  GHIDRA_VERSIONS: "11.4.3, 12.0.4, 12.1.3, 12.1.4, 12.2"
 
 jobs:
   build:
+    name: build (Ghidra ${{ matrix.ghidra }})
     runs-on: ubuntu-latest
     permissions:
       contents: write   # needed to upload assets onto the release
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each Ghidra release builds with the JDK it requires.
+        include:
+          - { ghidra: "11.4.3", java: "21" }
+          - { ghidra: "12.0.4", java: "21" }
+          - { ghidra: "12.1.3", java: "21" }
+          - { ghidra: "12.1.4", java: "21" }
+          - { ghidra: "12.2", java: "25" }
+    env:
+      GHIDRA_VERSION: ${{ matrix.ghidra }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up JDK 21
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
-          java-version: "21"
+          java-version: ${{ matrix.java }}
           distribution: temurin
 
       - name: Download and unpack Ghidra ${{ env.GHIDRA_VERSION }}
@@ -78,7 +93,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports
+          name: test-reports-ghidra_${{ matrix.ghidra }}
           path: build/reports/tests/test/
           if-no-files-found: ignore
 
@@ -103,7 +118,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
-          name: GhidraKB-extension
+          name: GhidraKB-ghidra_${{ matrix.ghidra }}
           path: dist/*.zip
           if-no-files-found: error
 
@@ -140,11 +155,12 @@ jobs:
         run: |
           echo "No release: $REASON" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Download built extension
+      - name: Download built extensions
         if: steps.plan.outputs.release == 'true'
         uses: actions/download-artifact@v8
         with:
-          name: GhidraKB-extension
+          pattern: GhidraKB-ghidra_*
+          merge-multiple: true
           path: dist
 
       - name: Publish release
@@ -155,15 +171,25 @@ jobs:
           NOTES_FILE: ${{ steps.plan.outputs.notes_file }}
         run: |
           set -euo pipefail
-          zips=(dist/*.zip)
-          if [ "${#zips[@]}" -ne 1 ] || [ ! -f "${zips[0]}" ]; then
-            echo "Expected exactly one extension zip in dist/, found: ${zips[*]}" >&2
+          # buildExtension names each zip ghidra_<version>_PUBLIC_<date>_GhidraKB.zip.
+          assets=()
+          for z in dist/*.zip; do
+            gv=$(basename "$z" | sed -nE 's/^ghidra_([0-9.]+)_PUBLIC_.*/\1/p')
+            if [ -z "$gv" ]; then
+              echo "Unexpected zip name: $z" >&2
+              exit 1
+            fi
+            asset="dist/GhidraKB-${VERSION}-ghidra_${gv}_PUBLIC.zip"
+            mv "$z" "$asset"
+            assets+=("$asset")
+          done
+          expected=$(echo "$GHIDRA_VERSIONS" | tr ',' '\n' | grep -c .)
+          if [ "${#assets[@]}" -ne "$expected" ]; then
+            echo "Expected $expected zips, found ${#assets[@]}: ${assets[*]}" >&2
             exit 1
           fi
-          asset="dist/GhidraKB-${VERSION}-ghidra_${GHIDRA_VERSION}_PUBLIC.zip"
-          mv "${zips[0]}" "$asset"
-          gh release create "$VERSION" "$asset" \
+          gh release create "$VERSION" "${assets[@]}" \
             --target "$GITHUB_SHA" \
-            --title "GhidraKB $VERSION (Ghidra $GHIDRA_VERSION)" \
+            --title "GhidraKB $VERSION" \
             --notes-file "$NOTES_FILE"
           echo "Released $VERSION: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$VERSION" >> "$GITHUB_STEP_SUMMARY"

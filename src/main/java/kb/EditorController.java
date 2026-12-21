@@ -44,7 +44,6 @@ import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
-import ghidra.util.BrowserLoader;
 import kb.model.TaskLists;
 import kb.model.PageStatus;
 import javax.swing.text.BadLocationException;
@@ -802,7 +801,9 @@ public class EditorController {
             if (desc.startsWith("mailto:")) {
                 java.awt.Desktop.getDesktop().mail(new java.net.URI(desc));
             } else {
-                BrowserLoader.display(new java.net.URI(desc).toURL());
+                // The JDK's browser launcher rather than Ghidra's BrowserLoader,
+                // whose signature changed in Ghidra 12.2.
+                java.awt.Desktop.getDesktop().browse(new java.net.URI(desc));
             }
         } catch (Exception ex) {
             Msg.showError(this, component, "Knowledge Base", "Could not open " + desc, ex);

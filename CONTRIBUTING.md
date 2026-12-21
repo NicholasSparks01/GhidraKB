@@ -47,6 +47,8 @@ where a subtle bug would silently corrupt or drop a user's notes:
 - `kb.discovery.Discovery` -- ranking what to document next; `KnowledgeMap`
 - `kb.mermaid` -- parsing Mermaid flowcharts and sequence diagrams, layout, drawing
 - `kb.ui.DiscoveryRenderer` -- the "Around this function" section's HTML
+- `kb.sync.LineDiff` -- the sync conflict dialog's line diff
+- `kb.sync.ScaleTest` -- 1,000 linked pages: refresh work and sync passes stay fast
 - `kb.PageService.subtree` -- what a recursive delete takes, children first
 - `kb.links.LinkCompletion` -- what `[[` completion offers at the caret, its
   ranking, and the edit accepting a suggestion makes
@@ -76,7 +78,10 @@ describe what you did in the PR.
 
 Releases are automatic. Every push to `main` that passes CI and changes
 something that ships becomes a GitHub Release: the commit is tagged
-`vMAJOR.MINOR.PATCH` and the extension zip is attached. Pushes that only
+`vMAJOR.MINOR.PATCH` and one extension zip per supported Ghidra version is
+attached. CI tests and builds against every version in the matrix in
+`.github/workflows/build-and-release.yml` (with the JDK each needs); to
+support a new Ghidra release, add it there and to `GHIDRA_VERSIONS`. Pushes that only
 touch docs or CI (`*.md`, `LICENSE`, `.github/`, `.gitattributes`,
 `.gitignore`) don't release; their commits appear in the next release's
 notes.

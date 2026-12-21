@@ -69,8 +69,9 @@ fi
 
 notes_file="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/release-notes.md"
 {
-    echo "Built for **Ghidra ${GHIDRA_VERSION:-<unknown>} (PUBLIC)**. Ghidra extensions are"
-    echo "version-locked: on another Ghidra release, build from source (see README)."
+    echo "Built for **Ghidra ${GHIDRA_VERSIONS:-<unknown>} (PUBLIC)**: download the zip named"
+    echo "for your Ghidra. Extensions are version-locked: on another Ghidra release, build"
+    echo "from source (see README)."
     echo
     echo "Install: in Ghidra, **File -> Install Extensions**, add the zip below, restart,"
     echo "then enable **Knowledge Base Plugin** under **File -> Configure** in the CodeBrowser."

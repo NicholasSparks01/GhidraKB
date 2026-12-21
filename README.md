@@ -15,18 +15,18 @@ Program you care about before trying a new version. Page storage is
 forward/backward-compatible and covered by unit tests, so upgrades aren't
 expected to lose data -- but "beta" still means verify on a copy first.
 
-Built and tested against **Ghidra 12.1.3 (PUBLIC)**. Extensions are
+Built and tested against **Ghidra 11.4.3, 12.0.4, 12.1.3, 12.1.4 and 12.2
+(PUBLIC)**; each release has a zip for each. Extensions are
 version-locked, so build from source (below) against your own install if
 you're on a different release.
 
 ## Installing
 
-Download the zip for your Ghidra version from the
+Download the zip named for your Ghidra version from the
 [Releases](https://github.com/NicholasSparks01/GhidraKB/releases) page,
 install it via **File -> Install Extensions**, restart Ghidra, then enable
 **Knowledge Base Plugin** under the CodeBrowser's **File -> Configure**.
-Releases are built for the Ghidra version named in their title; on any
-other version, build from source (below).
+On any other version, build from source (below).
 
 ## Building
 
