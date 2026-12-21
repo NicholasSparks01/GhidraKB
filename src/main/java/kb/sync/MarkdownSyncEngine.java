@@ -216,9 +216,20 @@ public class MarkdownSyncEngine {
             }
 
             // Anything left has no matching internal page: a brand-new
-            // note, or a stale/unrecognized id.
-            for (ExternalPage ext : externalById.values()) {
-                createFromExternal(store, ext);
+            // note, or a stale/unrecognized id. Parents go first, so a new
+            // note inside a new note's folder nests under the page just
+            // made for it (whose id only exists from this point on).
+            List<ExternalPage> fresh = new ArrayList<>(externalById.values());
+            fresh.sort(Comparator.comparingInt((ExternalPage e) -> e.getFile().getNameCount())
+                    .thenComparing(e -> e.getFile().toString()));
+            Map<Path, String> owners = new HashMap<>(knownOwnerIdByFolder);
+            for (ExternalPage ext : fresh) {
+                String parentId = resolveParentId(ext.getFile().getParent(), root, owners);
+                KbPage created = createFromExternal(store, ext, parentId);
+                Path folder = childrenDirFor(ext.getFile()).normalize();
+                if (Files.isDirectory(folder)) {
+                    owners.put(folder, created.getId());
+                }
             }
 
             success = true;
@@ -261,13 +272,19 @@ public class MarkdownSyncEngine {
         Set<Path> duplicateCopies = findDuplicateCopies(root, files, parsed, mtimes, internalById);
 
         // A directory is "owned" by a page only if a sibling note (same
-        // name, parent directory) maps to a known id. A copy's folder isn't
-        // owned by the original's id, or the copied children would be
-        // filed under the original page.
+        // name, parent directory) maps to the id of a page that exists. A
+        // copy's folder isn't owned by the original's id, or the copied
+        // children would be filed under the original page. Nor is a folder
+        // whose note carries an id this Program doesn't have (a note from
+        // another Program's sync folder, say): that note is imported under
+        // a new id, so filing children under the old one would make them
+        // children of a page that never exists -- and invisible in the tree.
+        // Folders of notes imported this pass are owned in doReconcile.
         Map<Path, String> ownerIdByFolder = new HashMap<>();
+        knownOwnerIdByFolder = ownerIdByFolder;
         for (Map.Entry<Path, MarkdownFrontmatter> e : parsed.entrySet()) {
             String id = e.getValue().id;
-            if (id == null || duplicateCopies.contains(e.getKey())) {
+            if (id == null || !internalById.containsKey(id) || duplicateCopies.contains(e.getKey())) {
                 continue;
             }
             Path siblingFolder = childrenDirFor(e.getKey());
@@ -301,6 +318,10 @@ public class MarkdownSyncEngine {
      * returned here, to be imported as new pages. Previously all but one
      * were silently dropped, and the survivor could be the copy.
      */
+    /** Folders owned by existing pages, as found by the last
+     *  {@link #discoverExternalPages} (see the comment there). */
+    private Map<Path, String> knownOwnerIdByFolder = Map.of();
+
     private Set<Path> findDuplicateCopies(Path root, List<Path> files, Map<Path, MarkdownFrontmatter> parsed,
             Map<Path, Long> mtimes, Map<String, KbPage> internalById) {
         Map<String, List<Path>> filesById = new HashMap<>();
@@ -414,8 +435,8 @@ public class MarkdownSyncEngine {
         settings.markSynced(page.getId(), page.getLastModifiedAt(), ext.getMtime());
     }
 
-    private void createFromExternal(KbPageStore store, ExternalPage ext) throws IOException {
-        KbPage page = new KbPage(ext.getTitle(), ext.getParentId(), CurrentUser.get());
+    private KbPage createFromExternal(KbPageStore store, ExternalPage ext, String parentId) throws IOException {
+        KbPage page = new KbPage(ext.getTitle(), parentId, CurrentUser.get());
         page.setMarkdownBody(ext.getBody());
         page.setTags(ext.getTags());
         long modifiedAt = parseIsoOr(ext.getModified(), System.currentTimeMillis());
@@ -439,6 +460,7 @@ public class MarkdownSyncEngine {
 
         long mtime = Files.getLastModifiedTime(ext.getFile()).toMillis();
         settings.markSynced(page.getId(), page.getLastModifiedAt(), mtime);
+        return page;
     }
 
     // ----------------------------------------------------------------

@@ -21,8 +21,10 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Builds a DefaultMutableTreeNode hierarchy from the flat list of
@@ -35,6 +37,13 @@ import java.util.Map;
  */
 public class KbTreeBuilder {
 
+    /**
+     * Every page appears exactly once. A page whose parent isn't in the list
+     * (its parent was deleted, or sync filed it under an id that never became
+     * a page) or that sits in a parent cycle is shown at the top level
+     * rather than dropped -- a stored page the tree can't reach would
+     * otherwise be invisible, with no way to open, move or delete it.
+     */
     public DefaultMutableTreeNode buildTree(List<KbPage> pages) {
         DefaultMutableTreeNode root = new DefaultMutableTreeNode("Knowledge Base");
 
@@ -47,30 +56,50 @@ public class KbTreeBuilder {
             childrenByParent.computeIfAbsent(parentKey, k -> new ArrayList<>()).add(page);
         }
 
-        attachChildren(root, "", nodesById, childrenByParent);
+        Set<String> attached = new HashSet<>();
+        attachChildren(root, "", nodesById, childrenByParent, attached);
+
+        List<KbPage> unreachable = new ArrayList<>();
+        for (KbPage page : pages) {
+            if (!attached.contains(page.getId())) {
+                unreachable.add(page);
+            }
+        }
+        unreachable.sort(ORDER);
+        for (KbPage page : unreachable) {
+            // Re-checked: attaching an earlier one may have pulled this one
+            // in as its descendant.
+            if (attached.add(page.getId())) {
+                DefaultMutableTreeNode node = nodesById.get(page.getId());
+                root.add(node);
+                attachChildren(node, page.getId(), nodesById, childrenByParent, attached);
+            }
+        }
         return root;
     }
 
+    private static final Comparator<KbPage> ORDER = Comparator.comparingInt(KbPage::getSortOrder)
+            .thenComparing(p -> p.getTitle() == null ? "" : p.getTitle(), String.CASE_INSENSITIVE_ORDER);
+
     private void attachChildren(DefaultMutableTreeNode parentNode, String parentKey,
             Map<String, DefaultMutableTreeNode> nodesById,
-            Map<String, List<KbPage>> childrenByParent) {
+            Map<String, List<KbPage>> childrenByParent, Set<String> attached) {
 
         List<KbPage> children = childrenByParent.get(parentKey);
         if (children == null) {
             return;
         }
-        children.sort(Comparator.comparingInt(KbPage::getSortOrder)
-                .thenComparing(KbPage::getTitle, String.CASE_INSENSITIVE_ORDER));
+        children.sort(ORDER);
 
         for (KbPage child : children) {
+            // Each page attaches once, which also stops a parent cycle (or a
+            // page listing itself as its own parent) from recursing forever.
+            if (!attached.add(child.getId())) {
+                continue;
+            }
             DefaultMutableTreeNode childNode = nodesById.get(child.getId());
             parentNode.add(childNode);
-            // Recurse using the child's own id as the next parent key,
-            // guarding against a page accidentally listing itself as its
-            // own parent (would infinite-loop otherwise).
-            if (!child.getId().equals(parentKey)) {
-                attachChildren(childNode, child.getId(), nodesById, childrenByParent);
-            }
+            attachChildren(childNode, child.getId(), nodesById, childrenByParent, attached);
         }
     }
 }

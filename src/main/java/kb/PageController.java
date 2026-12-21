@@ -249,7 +249,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         KbPage page = new PageService(program).createPage(title.trim(), parentId, CurrentUser.get());
 
         refresh();
-        treeController.selectPage(page.getId());
+        // Reveal, not just select: an active search or reference-type
+        // filter would otherwise hide the page that was just created.
+        treeController.revealPage(page.getId());
         enterEditMode();
     }
 
