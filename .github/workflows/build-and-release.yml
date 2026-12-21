@@ -59,8 +59,12 @@ jobs:
             exit 1
           fi
           echo "Downloading $ASSET_URL"
-          curl -sSL -o ghidra.zip "$ASSET_URL"
-          unzip -q ghidra.zip -d "$HOME/ghidra"
+          # Outside the checkout: buildExtension zips every file in the
+          # project folder it doesn't explicitly exclude, so a ghidra.zip
+          # left there would be packed into the extension (~560 MB).
+          curl -sSL -o "$RUNNER_TEMP/ghidra.zip" "$ASSET_URL"
+          unzip -q "$RUNNER_TEMP/ghidra.zip" -d "$HOME/ghidra"
+          rm "$RUNNER_TEMP/ghidra.zip"
           # The zip extracts to a single ghidra_<version>_PUBLIC directory.
           GHIDRA_DIR=$(find "$HOME/ghidra" -maxdepth 1 -type d -name 'ghidra_*_PUBLIC')
           echo "GHIDRA_INSTALL_DIR=$GHIDRA_DIR" >> "$GITHUB_ENV"
@@ -80,6 +84,21 @@ jobs:
 
       - name: Build extension
         run: ./gradlew buildExtension --console=plain
+
+      # Guard against anything large being swept into the zip again: the
+      # extension itself is a few hundred KB.
+      - name: Check extension size
+        run: |
+          set -euo pipefail
+          for z in dist/*.zip; do
+            size=$(stat -c %s "$z")
+            echo "$z: $size bytes"
+            if [ "$size" -gt 10000000 ]; then
+              echo "Extension zip is unexpectedly large; contents:" >&2
+              unzip -l "$z" | sort -k1 -n -r | head -20 >&2
+              exit 1
+            fi
+          done
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
