@@ -213,4 +213,16 @@ public class MarkdownRendererTest {
     public void nestedQuotes() {
         assertEquals("<blockquote><p>a</p><blockquote><p>b</p></blockquote></blockquote>", body("> a\n>\n> > b"));
     }
+
+    @Test
+    public void mermaidBlocksBecomeImagesOrErrors() {
+        String html = body("before\n```mermaid\ngraph TD\nA-->B\n```\nafter");
+        assertTrue(html, html.contains("<p class='diagram'><img src='file:"));
+        assertTrue(html.contains("<p>after</p>"));
+        String bad = body("```mermaid\npie\n```");
+        assertTrue(bad.contains("callout-failure"));
+        assertTrue(bad.contains("<pre>pie\n</pre>"));
+        renderer.setMermaidEnabled(false);
+        assertTrue(body("```mermaid\ngraph TD\nA-->B\n```").startsWith("<pre>graph TD"));
+    }
 }

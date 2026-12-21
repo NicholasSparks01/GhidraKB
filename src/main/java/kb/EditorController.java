@@ -217,6 +217,17 @@ public class EditorController {
         exitEditMode();
     }
 
+    /** Whether ```mermaid blocks are drawn (Tool Options); re-renders. */
+    public void setMermaidEnabled(boolean enabled) {
+        renderer.setMermaidEnabled(enabled);
+        if (shownPage != null) {
+            renderViewer();
+            if (isEditing()) {
+                renderPreview();
+            }
+        }
+    }
+
     /** The statuses offered in the page header (from Tool Options). */
     public void setWorkflow(PageStatus.Workflow workflow) {
         tagsPanel.setWorkflow(workflow);

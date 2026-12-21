@@ -142,6 +142,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         options = new KbOptions(tool, pageController::optionsChanged);
         pageController.setOptions(options);
         editorController.setWorkflow(options.workflow());
+        editorController.setMermaidEnabled(options.mermaidEnabled());
         treeController.setWorkflow(options.workflow());
 
         // Left side: the page tree, with the "Mentioned here" list under it.

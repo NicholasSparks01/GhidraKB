@@ -44,6 +44,7 @@ import java.util.regex.Pattern;
  *   `code`                inline code (contents taken literally)
  *   [text](https://..)    web and mailto links (other schemes stay text)
  *   ```                   fenced code blocks
+ *   ```mermaid            flowcharts and sequence diagrams (kb.mermaid)
  *   - item / * item       bullet lists, nested by indentation
  *   1. item               numbered lists (nestable, any start number)
  *   - [ ] / - [x] task    task items; the box links to kb-task://<line>
@@ -97,6 +98,12 @@ public class MarkdownRenderer {
 
     // Set only for the duration of one render() call.
     private Predicate<KbReference> brokenCheck;
+    private boolean mermaid = true;
+
+    /** Whether ```mermaid blocks are drawn as diagrams (else shown as code). */
+    public void setMermaidEnabled(boolean enabled) {
+        mermaid = enabled;
+    }
 
     private String renderWithCurrentCheck(String markdown, String appendedHtml) {
         String content;
@@ -141,6 +148,18 @@ public class MarkdownRenderer {
             String line = lines[i].endsWith("\r") ? lines[i].substring(0, lines[i].length() - 1) : lines[i];
             String trimmed = line.trim();
 
+            if (trimmed.startsWith("```") && !inCodeBlock && mermaid
+                    && trimmed.substring(3).trim().equalsIgnoreCase("mermaid")) {
+                inParagraph = closeParagraph(html, inParagraph);
+                closeLists(html, lists, -1);
+                StringBuilder source = new StringBuilder();
+                while (i + 1 < lines.length && !lines[i + 1].trim().startsWith("```")) {
+                    source.append(lines[++i].replace("\r", "")).append('\n');
+                }
+                i++; // the closing fence (or past the end)
+                html.append(MermaidImages.html(source.toString()));
+                continue;
+            }
             if (trimmed.startsWith("```")) {
                 inParagraph = closeParagraph(html, inParagraph);
                 closeLists(html, lists, -1);
@@ -468,7 +487,7 @@ public class MarkdownRenderer {
         return s.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
     }
 
-    private String escapeHtml(String s) {
+    static String escapeHtml(String s) {
         return s.replace("&", "&amp;")
                 .replace("<", "&lt;")
                 .replace(">", "&gt;");
@@ -544,6 +563,7 @@ public class MarkdownRenderer {
             css.append(".callout-title-").append(k.name()).append(" { color: ").append(strong)
                     .append("; font-weight: bold; margin-bottom: 2px; }\n");
         }
+        css.append(".diagram { margin-top: 8px; margin-bottom: 8px; }\n");
         css.append("hr { border-top: 1px solid ").append(border).append("; margin-top: 12px; margin-bottom: 12px; }\n");
         css.append("table { margin-top: 8px; margin-bottom: 8px; border: 1px solid ").append(border).append("; }\n");
         css.append("th { background-color: ").append(subtle).append("; font-weight: bold; text-align: left;"

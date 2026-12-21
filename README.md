@@ -104,6 +104,7 @@ Supported markdown:
 | `[text](https://...)` | web links, opened in your browser |
 | `> quote`, `---` | quotes (which can hold lists, code, ...), rules |
 | `> [!warning] Title` then `> body` | callouts -- see below |
+| ` ```mermaid ` fences | flowcharts and sequence diagrams -- see below |
 
 Callouts use Obsidian's syntax, so they look the same in a synced vault:
 `note`, `abstract`, `info`, `todo`, `tip`, `success`, `question`,
@@ -115,6 +116,27 @@ optional, and any other kind shows as a note titled with its name:
 > [!bug] Length is trusted
 > `read_block` copies `hdr->len` bytes into a 256-byte buffer.
 > - [ ] Check whether the bootloader validates it first
+```
+
+Mermaid **flowcharts** (`graph`/`flowchart`, any direction, the usual
+node shapes, link styles and labels) and **sequence diagrams**
+(participants, actors, messages, notes, `loop`/`alt`/`opt`/`par` and
+other frames, `autonumber`) are drawn as diagrams in the theme's colors.
+GhidraKB draws them itself, so nothing leaves your machine; styling
+(`classDef`, `style`) and subgraph boxes are ignored, and other diagram
+types show a note above their source. **Render Mermaid Diagrams** in Tool
+Options turns this off.
+
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant D as Device
+  H->>D: GET_STATUS
+  alt locked
+    D-->>H: 0x15 (NAK)
+  else
+    D-->>H: status block
+  end
 ```
 
 Type `[[` to write a link with completion: a list of link types comes up,

@@ -42,6 +42,7 @@ where a subtle bug would silently corrupt or drop a user's notes:
 - `kb.model.PageStatus` -- statuses as `status/` tags, and the configurable workflow
 - `kb.dashboard.DashboardStats` -- the dashboard's page figures
 - `kb.discovery.Discovery` -- ranking what to document next; `KnowledgeMap`
+- `kb.mermaid` -- parsing Mermaid flowcharts and sequence diagrams, layout, drawing
 - `kb.PageService.subtree` -- what a recursive delete takes, children first
 - `kb.links.LinkCompletion` -- what `[[` completion offers at the caret, its
   ranking, and the edit accepting a suggestion makes

@@ -85,10 +85,23 @@
       <TR><TD><CODE>&gt; [!warning] Title</CODE>, then <CODE>&gt; body</CODE></TD>
           <TD>Callouts: note, abstract, info, todo, tip, success, question, warning, failure,
           danger, bug, example, quote (Obsidian's syntax and aliases)</TD></TR>
+      <TR><TD><CODE>```mermaid</CODE> fences</TD>
+          <TD><A href="#Diagrams">Flowcharts and sequence diagrams</A></TD></TR>
     </TABLE>
 
     <P>In the editor, Ctrl+B and Ctrl+I bold and italicize the selection, and Ctrl+K opens the
     <B>Insert Reference</B> menu.</P>
+
+    <H3><A name="Diagrams"></A>Diagrams</H3>
+
+    <P>A <CODE>```mermaid</CODE> block holding a Mermaid <B>flowchart</B> (<CODE>graph</CODE> or
+    <CODE>flowchart</CODE>, in any direction, with the usual node shapes, link styles and labels)
+    or <B>sequence diagram</B> (participants and actors, messages, notes, <CODE>loop</CODE>,
+    <CODE>alt</CODE>, <CODE>opt</CODE>, <CODE>par</CODE> and other frames, <CODE>autonumber</CODE>)
+    is drawn as a diagram in the theme's colors. GhidraKB draws them itself; nothing is sent
+    anywhere. Styling (<CODE>classDef</CODE>, <CODE>style</CODE>) and subgraph boxes are ignored.
+    Other diagram types, and diagrams with mistakes, show what's wrong above their source. Turn
+    this off under <A href="#Options">Options</A> to see the source instead.</P>
 
     <H2><A name="Links"></A>Links</H2>
 
@@ -136,6 +149,13 @@
     Obsidian vault: one file per page, sub-pages in sub-folders. Edits on either side are picked
     up; a page deleted in the panel moves its file to the folder's <CODE>.trash</CODE>.
     <A name="Refresh"></A><B>Refresh</B> (F5) reloads from the program and the folder.</P>
+
+    <H2><A name="Discovery"></A>Knowledge Discovery</H2>
+
+    <P>Knowledge Discovery looks at how documented code connects to the rest of the program. On
+    the dashboard, <B>Worth documenting next</B> lists the undocumented functions that sit
+    closest to what you've already documented: called by documented functions, calling them, or
+    referenced often. Turn it off under <A href="#Options">Options</A>.</P>
 
     <H2><A name="Options"></A>Options</H2>
 

@@ -723,6 +723,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             return;
         }
         editorController.setWorkflow(options.workflow());
+        editorController.setMermaidEnabled(options.mermaidEnabled());
         treeController.setWorkflow(options.workflow());
         refresh();
     }
