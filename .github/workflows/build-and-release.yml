@@ -1,10 +1,17 @@
 name: Build & Release
 
 # Runs the unit tests and builds the GhidraKB extension against a pinned
-# Ghidra release. On a GitHub Release, the built .zip is attached to that
-# release so users can download it straight from the Releases page. Also
-# runs on pushes/PRs to catch test failures and build breaks early, and can
-# be triggered manually.
+# Ghidra release, on every push/PR to main (and on demand).
+#
+# Every push to main that changes what ships is released automatically: the
+# "release" job tags the commit (vMAJOR.MINOR.PATCH, patch bump by default)
+# and publishes a GitHub Release with the zip. See
+# .github/scripts/plan-release.sh for the versioning rules, including
+# "#minor" / "#major" / "[skip release]" in commit messages.
+#
+# A Release published by hand also gets the zip attached (the "Attach zip to
+# release" step). The automatic release doesn't trigger that path: events
+# caused by GITHUB_TOKEN don't start new workflow runs.
 #
 # Ghidra extensions are version-locked to the Ghidra they are built against,
 # so GHIDRA_VERSION is pinned here rather than tracking "latest". Bump it in
@@ -86,3 +93,55 @@ jobs:
         run: gh release upload "${{ github.event.release.tag_name }}" dist/*.zip --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the tag and the release
+    # One release at a time, in push order, so two quick pushes can't both
+    # claim the same version number.
+    concurrency:
+      group: auto-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # full history and tags: find the last release, list commits
+
+      - name: Plan release
+        id: plan
+        run: bash .github/scripts/plan-release.sh
+
+      - name: Report skipped release
+        if: steps.plan.outputs.release != 'true'
+        run: echo "No release: ${{ steps.plan.outputs.reason }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download built extension
+        if: steps.plan.outputs.release == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: GhidraKB-extension
+          path: dist
+
+      - name: Publish release
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          NOTES_FILE: ${{ steps.plan.outputs.notes_file }}
+        run: |
+          set -euo pipefail
+          zips=(dist/*.zip)
+          if [ "${#zips[@]}" -ne 1 ] || [ ! -f "${zips[0]}" ]; then
+            echo "Expected exactly one extension zip in dist/, found: ${zips[*]}" >&2
+            exit 1
+          fi
+          asset="dist/GhidraKB-${VERSION}-ghidra_${GHIDRA_VERSION}_PUBLIC.zip"
+          mv "${zips[0]}" "$asset"
+          gh release create "$VERSION" "$asset" \
+            --target "$GITHUB_SHA" \
+            --title "GhidraKB $VERSION (Ghidra $GHIDRA_VERSION)" \
+            --notes-file "$NOTES_FILE"
+          echo "Released $VERSION: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$VERSION" >> "$GITHUB_STEP_SUMMARY"

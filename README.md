@@ -19,6 +19,15 @@ Built and tested against **Ghidra 12.1.3 (PUBLIC)**. Extensions are
 version-locked, so build from source (below) against your own install if
 you're on a different release.
 
+## Installing
+
+Download the zip for your Ghidra version from the
+[Releases](https://github.com/NicholasSparks01/GhidraKB/releases) page,
+install it via **File -> Install Extensions**, restart Ghidra, then enable
+**Knowledge Base Plugin** under the CodeBrowser's **File -> Configure**.
+Releases are built for the Ghidra version named in their title; on any
+other version, build from source (below).
+
 ## Building
 
 ```
@@ -155,8 +164,9 @@ export GHIDRA_INSTALL_DIR=/path/to/ghidra_install
 ./gradlew test
 ```
 
-CI runs the unit tests, builds against a pinned Ghidra release, and attaches
-the zip to GitHub Releases. See [CONTRIBUTING.md](CONTRIBUTING.md) for more.
+CI runs the unit tests and builds against a pinned Ghidra release. Every
+push to `main` that changes what ships is published automatically as a new
+GitHub Release (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## License
 

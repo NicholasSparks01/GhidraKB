@@ -55,5 +55,19 @@ describe what you did in the PR.
 - Make sure `./gradlew test` passes and `./gradlew buildExtension` succeeds.
 - Note which Ghidra version you built and tested against.
 
+## Releases
+
+Releases are automatic. Every push to `main` that passes CI and changes
+something that ships becomes a GitHub Release: the commit is tagged
+`vMAJOR.MINOR.PATCH` and the extension zip is attached. Pushes that only
+touch docs or CI (`*.md`, `LICENSE`, `.github/`, `.gitattributes`,
+`.gitignore`) don't release; their commits appear in the next release's
+notes.
+
+Each release bumps the patch number. Put `#minor` or `#major` in a commit
+message to bump that part instead, or `[skip release]` in the last commit
+of a push to hold the release back. To preview what the next release would
+be, run `.github/scripts/plan-release.sh` locally.
+
 By contributing, you agree that your contributions are licensed under the
 project's [Apache License 2.0](LICENSE).
