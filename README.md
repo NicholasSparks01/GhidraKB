@@ -63,17 +63,28 @@ autosave as you type, and clicking away commits and re-renders. Supported
 markdown: `#`/`##`/`###` headings, `**bold**`, `*italic*`, `` `code` ``,
 fenced ` ``` ` blocks, `- `/`1. ` lists, `> ` quotes, `---` rules.
 
+Type `[[` to write a link with completion: a list of link types comes up,
+and once you've picked one (or typed e.g. `function:`) it lists that
+type's targets from the program -- functions, labels, data types,
+bookmark categories, pages, or for `address:` the cursor's address and
+function entry points -- filtered as you type. Up/Down choose, Enter or
+Tab accept (closing the link with `]]`), Escape closes the list, and
+Ctrl+Space opens it anywhere.
+
 Right-click in the editor for an **Insert Reference** menu (address,
-function, bookmark, symbol, data type, or page). Keyboard shortcuts:
+function, bookmark, symbol, data type, or page), which also opens the
+completion list. Keyboard shortcuts:
 
 | Default | Action |
 |---|---|
 | Ctrl/Cmd+B | Bold the selection |
 | Ctrl/Cmd+I | Italicize the selection |
 | Ctrl/Cmd+K | Open the Insert Reference menu |
+| Ctrl+Space | Complete the link at the caret (or start one) |
 
-All rebindable via Ghidra's **Edit -> Tool Options -> Key Bindings**
-(search "Knowledge Base").
+The first three are rebindable via Ghidra's **Edit -> Tool Options -> Key
+Bindings** (search "Knowledge Base"); the completion keys belong to the
+editor.
 
 ## Links
 
@@ -185,6 +196,9 @@ Thin Ghidra glue over plain controllers/services:
 - `kb.sync` -- markdown-folder sync
 - `kb.mentions` -- the "Mentioned here" reverse index (`MentionIndex`, and
   `MentionIndexBuilder`, which resolves links against the Program)
+- `kb.links` -- link maintenance and authoring: rename following
+  (`RenameEvents`, `LinkRewriter`), `[[` completion (`LinkCompletion`,
+  `LinkSuggestions`) and Add Reference candidates (`ReferenceCandidates`)
 - `kb.model` -- plain data (`KbPage`, `KbReference`, `PageLinks`)
 
 ```

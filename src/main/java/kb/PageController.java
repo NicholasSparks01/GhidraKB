@@ -20,7 +20,9 @@ import ghidra.framework.model.DomainObjectChangedEvent;
 import ghidra.framework.model.DomainObjectEvent;
 import ghidra.framework.model.DomainObjectListener;
 import ghidra.framework.plugintool.PluginTool;
+import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Program;
+import ghidra.program.util.ProgramLocation;
 import ghidra.util.Msg;
 import kb.model.KbPage;
 import kb.model.KbReference;
@@ -30,7 +32,9 @@ import kb.storage.KbLinkResolver;
 import kb.storage.KbPageCodec;
 import kb.storage.KbPageStore;
 import kb.storage.LinkChecker;
+import kb.links.LinkCompletion;
 import kb.links.LinkRewriter;
+import kb.links.LinkSuggestions;
 import kb.links.RenameEvents;
 import kb.sync.ExternalPage;
 import kb.sync.MarkdownSyncEngine;
@@ -77,6 +81,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     private SyncService syncService;
     private List<KbPage> allPages = List.of();
 
+    // [[ completion lists for the open program, and the Listing/Decompiler
+    // cursor (offered first for address links).
+    private LinkSuggestions linkSuggestions;
+    private Address cursorAddress;
+
     // Debounced autosave for the page currently open in the editor -- see
     // onContentChanged/persistNow/onEditorFocusLost below.
     private Timer autosaveTimer;
@@ -121,6 +130,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
                 program.addListener(programListener);
             }
             mentionsController.setProgram(program);
+            linkSuggestions = null;
+            cursorAddress = null;
         }
         refresh();
     }
@@ -221,6 +232,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         closeEditor();
         detachProgramListener();
         mentionsController.setProgram(null);
+        linkSuggestions = null;
+        cursorAddress = null;
         if (syncService != null) {
             syncService.stopWatching();
         }
@@ -558,6 +571,31 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     @Override
     public void onMentionSelected(KbPage page) {
         treeController.revealPage(page.getId());
+    }
+
+    @Override
+    public List<LinkCompletion.Candidate> suggestLinks(KbReference.Type type, String query, int limit) {
+        if (program == null || program.isClosed()) {
+            return List.of();
+        }
+        if (linkSuggestions == null || linkSuggestions.program() != program) {
+            linkSuggestions = new LinkSuggestions(program, () -> allPages, () -> cursorAddress);
+        }
+        return linkSuggestions.suggest(type, query, limit);
+    }
+
+    @Override
+    public void linkSuggestionsDone() {
+        if (linkSuggestions != null) {
+            linkSuggestions.endSession();
+        }
+    }
+
+    /** The Listing/Decompiler cursor moved (forwarded by the provider). */
+    public void setCursorLocation(ProgramLocation loc) {
+        if (loc != null && loc.getProgram() == program && loc.getAddress() != null) {
+            cursorAddress = loc.getAddress();
+        }
     }
 
     @Override

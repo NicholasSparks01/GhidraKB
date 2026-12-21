@@ -19,7 +19,9 @@ import ghidra.util.Msg;
 import kb.model.KbPage;
 import kb.model.KbReference;
 import kb.model.PageLinks;
+import kb.links.LinkCompletion;
 import kb.storage.LinkChecker;
+import kb.ui.LinkCompletionPopup;
 import kb.ui.MarkdownRenderer;
 import kb.ui.TagsPanel;
 
@@ -96,6 +98,13 @@ public class EditorController {
         /** A fresh broken-link check against the open program and these
          *  pages, or null when no program is open (nothing shown broken). */
         LinkChecker newLinkChecker(List<KbPage> allPages);
+
+        /** [[ completion: suggestions for a link type's target, or (type
+         *  null) for the type itself. Empty when no program is open. */
+        List<LinkCompletion.Candidate> suggestLinks(KbReference.Type type, String query, int limit);
+
+        /** The completion popup closed. */
+        void linkSuggestionsDone();
     }
 
     private static final String VIEW_CARD = "view";
@@ -112,6 +121,7 @@ public class EditorController {
     private JEditorPane viewerPane;
     private JScrollPane viewerScroll;
     private JTextArea editorArea;
+    private LinkCompletionPopup linkCompletion;
     private JPopupMenu insertReferenceMenu;
     private JPanel contentCardPanel;
 
@@ -276,6 +286,7 @@ public class EditorController {
         } finally {
             settingTextProgrammatically = false;
         }
+        linkCompletion.hide();
     }
 
     public String getEditedText() {
@@ -530,6 +541,17 @@ public class EditorController {
         editorArea.setWrapStyleWord(true);
         editorArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         buildInsertReferenceMenu();
+        linkCompletion = new LinkCompletionPopup(editorArea, new LinkCompletionPopup.Source() {
+            @Override
+            public List<LinkCompletion.Candidate> suggest(KbReference.Type type, String query, int limit) {
+                return listener.suggestLinks(type, query, limit);
+            }
+
+            @Override
+            public void sessionEnded() {
+                listener.linkSuggestionsDone();
+            }
+        });
         editorArea.addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {

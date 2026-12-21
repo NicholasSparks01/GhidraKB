@@ -95,6 +95,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     /** The Listing/Decompiler cursor moved (forwarded by the plugin). */
     public void locationChanged(ProgramLocation location) {
         mentionsController.locationChanged(location);
+        pageController.setCursorLocation(location);
     }
 
     /** Asked by the plugin before Ghidra closes a program; flushes the
