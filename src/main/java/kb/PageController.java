@@ -30,6 +30,7 @@ import kb.storage.CurrentUser;
 import kb.storage.KbLinkResolver;
 import kb.storage.KbPageCodec;
 import kb.storage.KbPageStore;
+import kb.storage.LinkChecker;
 import kb.sync.ExternalPage;
 import kb.sync.MarkdownSyncEngine;
 import kb.ui.KbPageTransferHandler;
@@ -78,6 +79,16 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     // Debounced autosave for the page currently open in the editor -- see
     // onContentChanged/persistNow/onEditorFocusLost below.
     private Timer autosaveTimer;
+
+    // Coalesces Program changes (floods of them during auto-analysis) into
+    // at most one broken-link re-check of the shown page per second.
+    private final Timer linkStatusTimer = newOneShotTimer(1000, () -> editorController.refreshLinkStatus());
+
+    private static Timer newOneShotTimer(int delayMs, Runnable action) {
+        Timer t = new Timer(delayMs, e -> action.run());
+        t.setRepeats(false);
+        return t;
+    }
     private boolean dirty;
 
     // Reloads the panel when the Program's Knowledge Base data changes
@@ -128,8 +139,12 @@ public class PageController implements TreeController.SelectionListener, KbPageT
      */
     private void onProgramChanged(DomainObjectChangedEvent ev) {
         // Any change (a rename, a new function, a bookmark) can change what
-        // links resolve to, so the mentions panel re-resolves lazily.
+        // links resolve to, so the mentions panel re-resolves lazily and the
+        // shown page re-checks which of its links are broken.
         mentionsController.programContentChanged();
+        if (!linkStatusTimer.isRunning()) {
+            linkStatusTimer.start();
+        }
 
         boolean relevant = ev.contains(DomainObjectEvent.RESTORED);
         if (!relevant && ev.contains(DomainObjectEvent.PROPERTY_CHANGED)) {
@@ -512,6 +527,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     @Override
     public void onMentionSelected(KbPage page) {
         treeController.revealPage(page.getId());
+    }
+
+    @Override
+    public LinkChecker newLinkChecker(List<KbPage> pages) {
+        return program == null || program.isClosed() ? null : new LinkChecker(program, pages);
     }
 
     @Override

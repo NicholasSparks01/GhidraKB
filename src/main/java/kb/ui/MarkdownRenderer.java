@@ -15,6 +15,12 @@
  */
 package kb.ui;
 
+import kb.model.KbReference;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,7 +41,9 @@ import java.util.regex.Pattern;
  *   - item / * item       bullet lists
  *   1. item                numbered lists
  *   > quote               blockquote
- *   [[type:target|label]] kb-links (rendered as <a href="kb://type/target">)
+ *   [[type:target|label]] kb-links (rendered as <a href="kb://type/target">,
+ *                         with the target URL-encoded; links the caller
+ *                         reports as broken get class 'kb-link-broken')
  *   blank-line-separated   paragraphs
  *
  * This is intentionally not a complete CommonMark implementation -- it
@@ -57,6 +65,28 @@ public class MarkdownRenderer {
      * themselves and are responsible for escaping any user text in it.
      */
     public String render(String markdown, String appendedHtml) {
+        return render(markdown, appendedHtml, null);
+    }
+
+    /**
+     * Renders like {@link #render(String, String)}, styling every kb-link
+     * for which {@code isBroken} answers true (e.g. its function was renamed
+     * or deleted) as a broken link. Links of an unknown type are always
+     * broken. A null predicate treats every known-type link as fine.
+     */
+    public String render(String markdown, String appendedHtml, Predicate<KbReference> isBroken) {
+        brokenCheck = isBroken;
+        try {
+            return renderWithCurrentCheck(markdown, appendedHtml);
+        } finally {
+            brokenCheck = null;
+        }
+    }
+
+    // Set only for the duration of one render() call.
+    private Predicate<KbReference> brokenCheck;
+
+    private String renderWithCurrentCheck(String markdown, String appendedHtml) {
         String content;
         if (markdown == null || markdown.isEmpty()) {
             content = "<p class='empty-page'><i>(empty page -- double-click to start writing)</i></p>";
@@ -219,10 +249,13 @@ public class MarkdownRenderer {
             String type = m.group(1);
             String target = m.group(2);
             String label = m.group(3) != null ? m.group(3) : (type + ": " + target);
-            sb.append("<a class='kb-link' href='kb://")
+            String rawTarget = unescapeHtml(target);
+            sb.append("<a class='")
+                .append(isBrokenLink(type, rawTarget) ? "kb-link-broken" : "kb-link")
+                .append("' href='kb://")
                 .append(type)
                 .append("/")
-                .append(target.replace(" ", "%20"))
+                .append(URLEncoder.encode(rawTarget, StandardCharsets.UTF_8).replace("+", "%20"))
                 .append("'>")
                 .append(label)
                 .append("</a>");
@@ -236,6 +269,20 @@ public class MarkdownRenderer {
         result = result.replaceAll("`([^`]+)`",
                 "<code style='background:#f0f0f0;'>$1</code>");
         return result;
+    }
+
+    private boolean isBrokenLink(String type, String rawTarget) {
+        KbReference.Type refType;
+        try {
+            refType = KbReference.Type.valueOf(type.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
+        return brokenCheck != null && brokenCheck.test(new KbReference(refType, rawTarget, null));
+    }
+
+    private static String unescapeHtml(String s) {
+        return s.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
     }
 
     private String escapeHtml(String s) {
@@ -326,6 +373,17 @@ public class MarkdownRenderer {
     .kb-link:hover {
         background: #2563eb;
         text-decoration: none;
+    }
+
+    /* A kb-link whose target isn't in this program (renamed or deleted) */
+
+    .kb-link-broken {
+        background: #3f1d1d;
+        color: #fca5a5 !important;
+        padding: 2px 6px;
+        font-size: 11px;
+        border: 1px solid #b91c1c;
+        text-decoration: line-through;
     }
 
     /* Lists */

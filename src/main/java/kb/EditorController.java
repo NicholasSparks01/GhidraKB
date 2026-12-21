@@ -19,6 +19,7 @@ import ghidra.util.Msg;
 import kb.model.KbPage;
 import kb.model.KbReference;
 import kb.model.PageLinks;
+import kb.storage.LinkChecker;
 import kb.ui.MarkdownRenderer;
 import kb.ui.TagsPanel;
 
@@ -44,6 +45,7 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.Point;
 import java.awt.geom.Rectangle2D;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -52,8 +54,10 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.Date;
 import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Has ownership of the right panel: breadcrumb, last-edited, tag chips, and the 
@@ -88,6 +92,10 @@ public class EditorController {
         /** Fired on every keystroke in the edit box with the box's current
          *  full text, for debounced autosave. */
         void onContentChanged(String newMarkdown);
+
+        /** A fresh broken-link check against the open program and these
+         *  pages, or null when no program is open (nothing shown broken). */
+        LinkChecker newLinkChecker(List<KbPage> allPages);
     }
 
     private static final String VIEW_CARD = "view";
@@ -102,6 +110,7 @@ public class EditorController {
     private JLabel lastModifiedLabel;
     private TagsPanel tagsPanel;
     private JEditorPane viewerPane;
+    private JScrollPane viewerScroll;
     private JTextArea editorArea;
     private JPopupMenu insertReferenceMenu;
     private JPanel contentCardPanel;
@@ -112,6 +121,14 @@ public class EditorController {
     // loading or clearing it isn't reported as a user edit (which would
     // autosave an unchanged page and stamp it as modified).
     private boolean settingTextProgrammatically;
+
+    // The page the viewer is rendering, and the broken links it was
+    // rendered with -- so a Program change (a function deleted, a type
+    // renamed) can re-render only when a link's status actually changed.
+    private KbPage shownPage;
+    private List<KbPage> shownAllPages = List.of();
+    private LinkChecker linkChecker;
+    private Set<String> shownBrokenLinks = Set.of();
 
     public EditorController(Listener listener) {
         this.listener = listener;
@@ -129,8 +146,9 @@ public class EditorController {
         breadcrumbLabel.setText(buildBreadcrumb(page, allPages));
         lastModifiedLabel.setText(buildLastModifiedText(page));
         tagsPanel.setTags(page.getTags());
-        viewerPane.setText(renderer.render(page.getMarkdownBody(),
-                buildBacklinksHtml(page, allPages)));
+        shownPage = page;
+        shownAllPages = allPages;
+        renderViewer();
         viewerPane.setCaretPosition(0);
         if (isEditing() && page.getId().equals(editingPageId)) {
             return;
@@ -138,6 +156,42 @@ public class EditorController {
         // Switching to a different page: the caller has already flushed the
         // editor (see PageController.closeEditor).
         exitEditMode();
+    }
+
+    private void renderViewer() {
+        linkChecker = listener.newLinkChecker(shownAllPages);
+        shownBrokenLinks = brokenLinks(shownPage, linkChecker);
+        viewerPane.setText(renderer.render(shownPage.getMarkdownBody(),
+                buildBacklinksHtml(shownPage, shownAllPages), linkChecker));
+    }
+
+    private static Set<String> brokenLinks(KbPage page, LinkChecker checker) {
+        Set<String> broken = new LinkedHashSet<>();
+        if (checker != null) {
+            for (KbReference ref : page.getReferences()) {
+                if (checker.test(ref)) {
+                    broken.add(ref.getType() + ":" + ref.getTarget());
+                }
+            }
+        }
+        return broken;
+    }
+
+    /** Re-checks the shown page's links against the Program (which may
+     *  have changed underneath them) and re-renders, keeping the scroll
+     *  position, only if some link became broken or was fixed. */
+    public void refreshLinkStatus() {
+        if (shownPage == null) {
+            return;
+        }
+        LinkChecker checker = listener.newLinkChecker(shownAllPages);
+        if (brokenLinks(shownPage, checker).equals(shownBrokenLinks)) {
+            linkChecker = checker;
+            return;
+        }
+        Point scroll = viewerScroll.getViewport().getViewPosition();
+        renderViewer();
+        javax.swing.SwingUtilities.invokeLater(() -> viewerScroll.getViewport().setViewPosition(scroll));
     }
 
     /** Renders the "Linked from" section listing every other page that has a
@@ -169,6 +223,9 @@ public class EditorController {
     }
 
     public void showEmptyState(String message) {
+        shownPage = null;
+        linkChecker = null;
+        shownBrokenLinks = Set.of();
         breadcrumbLabel.setText(" ");
         lastModifiedLabel.setText(" ");
         tagsPanel.setTags(List.of());
@@ -373,14 +430,11 @@ public class EditorController {
     }
 
     private void onHyperlinkEvent(HyperlinkEvent e) {
-        if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED) {
-            return;
-        }
         String desc = e.getDescription();
         if (desc == null || !desc.startsWith("kb://")) {
             return;
         }
-        // kb://<type>/<target>
+        // kb://<type>/<url-encoded target>
         String rest = desc.substring("kb://".length());
         int slash = rest.indexOf('/');
         if (slash < 0) {
@@ -388,13 +442,40 @@ public class EditorController {
         }
         String type = rest.substring(0, slash);
         String target = java.net.URLDecoder.decode(rest.substring(slash + 1), java.nio.charset.StandardCharsets.UTF_8);
-
+        KbReference.Type refType;
         try {
-            KbReference.Type refType = KbReference.Type.valueOf(type.toUpperCase());
-            listener.onLinkActivated(new KbReference(refType, target, null));
+            refType = KbReference.Type.valueOf(type.toUpperCase());
         } catch (IllegalArgumentException ex) {
-            Msg.showWarn(this, component, "Knowledge Base", "Unknown link type: " + type);
+            refType = null;
         }
+
+        if (e.getEventType() == HyperlinkEvent.EventType.ENTERED) {
+            viewerPane.setToolTipText(linkTooltip(refType, type, target));
+            return;
+        }
+        if (e.getEventType() == HyperlinkEvent.EventType.EXITED) {
+            viewerPane.setToolTipText(null);
+            return;
+        }
+        if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED) {
+            return;
+        }
+        if (refType == null) {
+            Msg.showWarn(this, component, "Knowledge Base", "Unknown link type: " + type);
+            return;
+        }
+        listener.onLinkActivated(new KbReference(refType, target, null));
+    }
+
+    private String linkTooltip(KbReference.Type refType, String type, String target) {
+        if (refType == null) {
+            return "Unknown link type: " + type;
+        }
+        KbReference ref = new KbReference(refType, target, null);
+        if (linkChecker != null && linkChecker.test(ref)) {
+            return "Broken link. " + LinkChecker.describeBroken(ref);
+        }
+        return type + ": " + target;
     }
 
     // ----------------------------------------------------------------
@@ -442,7 +523,7 @@ public class EditorController {
                 }
             }
         });
-        JScrollPane viewerScroll = new JScrollPane(viewerPane);
+        viewerScroll = new JScrollPane(viewerPane);
 
         editorArea = new JTextArea();
         editorArea.setLineWrap(true);

@@ -90,8 +90,8 @@ Pages embed clickable links with `[[type:target|optional label]]`:
 
 Clicking a link navigates the binary (or, for `page:`, selects that page
 in the tree). Every page shows a **Linked from** list of pages that link
-to it. Broken links (renamed/deleted targets) just do nothing rather than
-error.
+to it. A link whose target isn't in the program (or Knowledge Base) is
+shown struck through in red; hover it to see why.
 
 Fastest way to add an address link: right-click in the Listing or
 Decompiler and choose **Knowledge Base -> Add Reference Here**.
