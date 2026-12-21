@@ -15,6 +15,11 @@
  */
 package kb.ui;
 
+import kb.model.PageStatus;
+import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JComponent;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import java.awt.event.FocusAdapter;
@@ -40,11 +45,20 @@ public class TagsPanel extends JPanel {
 
         /** A tag was clicked (to show the pages that have it). */
         void onTagClicked(String tag);
+
+        /** A status was picked for the page; null removes it. */
+        void onStatusChosen(String slug);
+
+        /** "Edit statuses..." was picked. */
+        void onEditStatuses();
     }
 
     private final Listener listener;
     private JTextField addField;
     private List<String> knownTags = List.of();
+    private PageStatus.Workflow workflow = PageStatus.Workflow.parse(null);
+    private List<String> tags = List.of();
+    private boolean showStatus;
 
     public TagsPanel(Listener listener) {
         super(new WrapLayout(4, 4));
@@ -56,14 +70,57 @@ public class TagsPanel extends JPanel {
     /** Rebuilds the chip strip from scratch. Simplest way to stay correct,
      *  and this panel never holds more than a handful of chips at once. */
     public void setTags(List<String> tags) {
+        setTags(tags, false);
+    }
+
+    /** Shows the tags, with the page's status chip first if
+     *  {@code showStatus} (status tags themselves aren't shown as tags). */
+    public void setTags(List<String> tags, boolean showStatus) {
+        this.tags = tags;
+        this.showStatus = showStatus;
         removeAll();
         addField = null;
-        for (String tag : tags) {
+        if (showStatus) {
+            PageStatus.Status status = workflow.find(PageStatus.of(tags));
+            add(new StatusChip(status, this::showStatusMenu));
+        }
+        for (String tag : PageStatus.withoutStatus(tags)) {
             add(new TagChip(tag, () -> listener.onTagClicked(tag), () -> listener.onRemoveTag(tag)));
         }
         add(new AddChip(this::startAdding));
         revalidate();
         repaint();
+    }
+
+    public void setWorkflow(PageStatus.Workflow workflow) {
+        this.workflow = workflow;
+        setTags(tags, showStatus);
+    }
+
+    private void showStatusMenu(JComponent chip) {
+        String current = PageStatus.of(tags);
+        JPopupMenu menu = new JPopupMenu();
+        for (PageStatus.Status s : workflow.statuses()) {
+            JMenuItem item = new JCheckBoxMenuItem(s.name(), KbIcons.dot(KbTheme.statusColor(s)),
+                    s.slug().equals(current));
+            item.addActionListener(e -> listener.onStatusChosen(s.slug()));
+            menu.add(item);
+        }
+        if (current != null && workflow.statuses().stream().noneMatch(s -> s.slug().equals(current))) {
+            PageStatus.Status other = workflow.find(current);
+            JMenuItem item = new JCheckBoxMenuItem(other.name(), KbIcons.dot(KbTheme.statusColor(other)), true);
+            item.setEnabled(false);
+            menu.add(item);
+        }
+        menu.addSeparator();
+        JMenuItem none = new JMenuItem("No status");
+        none.setEnabled(current != null);
+        none.addActionListener(e -> listener.onStatusChosen(null));
+        menu.add(none);
+        JMenuItem edit = new JMenuItem("Edit statuses\u2026");
+        edit.addActionListener(e -> listener.onEditStatuses());
+        menu.add(edit);
+        menu.show(chip, 0, chip.getHeight());
     }
 
     /** Every tag in the Knowledge Base, offered as completions while a new

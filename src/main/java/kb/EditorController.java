@@ -46,6 +46,7 @@ import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
 import ghidra.util.BrowserLoader;
 import kb.model.TaskLists;
+import kb.model.PageStatus;
 import javax.swing.text.BadLocationException;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -93,6 +94,12 @@ public class EditorController {
         /** A task checkbox was clicked in the rendered (not edited) page;
          *  {@code line} is the 0-based source line to tick or untick. */
         void onTaskToggled(int line);
+
+        /** A status was picked in the page header (null: none). */
+        void onStatusChosen(String slug);
+
+        /** "Edit statuses..." was picked in the status menu. */
+        void onEditStatuses();
 
         void onLinkActivated(KbReference ref);
 
@@ -184,7 +191,7 @@ public class EditorController {
         titleLabel.setText(page.getTitle());
         lastModifiedLabel.setText(buildLastModifiedText(page));
         tagsPanel.setKnownTags(allTags(allPages));
-        tagsPanel.setTags(page.getTags());
+        tagsPanel.setTags(page.getTags(), true);
         setHeaderVisible(true);
         shownMessage = null;
         shownPage = page;
@@ -199,10 +206,15 @@ public class EditorController {
         exitEditMode();
     }
 
+    /** The statuses offered in the page header (from Tool Options). */
+    public void setWorkflow(PageStatus.Workflow workflow) {
+        tagsPanel.setWorkflow(workflow);
+    }
+
     private static List<String> allTags(List<KbPage> pages) {
         java.util.TreeSet<String> tags = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (KbPage p : pages) {
-            tags.addAll(p.getTags());
+            tags.addAll(PageStatus.withoutStatus(p.getTags()));
         }
         return List.copyOf(tags);
     }
@@ -741,6 +753,16 @@ public class EditorController {
             @Override
             public void onTagClicked(String tag) {
                 listener.onTagClicked(tag);
+            }
+
+            @Override
+            public void onStatusChosen(String slug) {
+                listener.onStatusChosen(slug);
+            }
+
+            @Override
+            public void onEditStatuses() {
+                listener.onEditStatuses();
             }
         });
 

@@ -124,6 +124,18 @@ public class TreeController {
         }
     }
 
+    /** Statuses, for the badges on page icons. */
+    public void setWorkflow(kb.model.PageStatus.Workflow workflow) {
+        treeCellRenderer.setWorkflow(workflow);
+        tree.repaint();
+    }
+
+    /** Shows only the pages with this status. */
+    public void filterByStatus(String slug) {
+        searchField.setText(PageQuery.statusToken(slug));
+        searchField.requestFocusInWindow();
+    }
+
     /** Shows only the pages with this tag (by putting "tag:name" in the
      *  search box, where the user can see and clear it). */
     public void filterByTag(String tag) {

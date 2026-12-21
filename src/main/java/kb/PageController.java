@@ -42,6 +42,7 @@ import kb.ui.KbPageTransferHandler;
 import kb.ui.MentionsPanel;
 import kb.ui.StatusBar;
 import kb.model.TaskLists;
+import kb.model.PageStatus;
 import kb.model.PageTemplates;
 import kb.ui.NewPageDialog;
 import ghidra.program.model.listing.Function;
@@ -86,6 +87,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     private EditorController editorController;
     private MentionsController mentionsController;
     private StatusBar statusBar;
+    private KbOptions options;
 
     private Program program;
     private SyncService syncService;
@@ -657,6 +659,40 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             return; // the page changed since it was rendered
         }
         new PageService(program).saveBody(page, toggled, CurrentUser.get());
+        refresh();
+    }
+
+    @Override
+    public void onStatusChosen(String slug) {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null || program == null) {
+            return;
+        }
+        List<String> tags = PageStatus.withStatus(selected.getTags(), slug);
+        if (!tags.equals(selected.getTags())) {
+            saveTags(selected, tags);
+        }
+    }
+
+    @Override
+    public void onEditStatuses() {
+        if (options != null) {
+            options.show(KbOptions.STATUSES);
+        }
+    }
+
+    /** Settings (Tool Options) to use; call {@link #optionsChanged} after. */
+    void setOptions(KbOptions options) {
+        this.options = options;
+    }
+
+    /** Tool Options changed: re-apply them everywhere. */
+    void optionsChanged() {
+        if (options == null) {
+            return;
+        }
+        editorController.setWorkflow(options.workflow());
+        treeController.setWorkflow(options.workflow());
         refresh();
     }
 

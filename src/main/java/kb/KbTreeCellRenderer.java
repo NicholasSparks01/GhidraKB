@@ -15,6 +15,9 @@
  */
 package kb;
 
+import kb.model.PageStatus;
+import javax.swing.Icon;
+import java.util.List;
 import kb.model.KbPage;
 import kb.ui.KbIcons;
 import kb.ui.KbTheme;
@@ -44,6 +47,12 @@ public class KbTreeCellRenderer extends DefaultTreeCellRenderer {
         this.matchedPageIds = matchedPageIds;
     }
 
+    private PageStatus.Workflow workflow = PageStatus.Workflow.parse(null);
+
+    void setWorkflow(PageStatus.Workflow workflow) {
+        this.workflow = workflow;
+    }
+
     @Override
     public Component getTreeCellRendererComponent(JTree tree, Object value,
             boolean selected, boolean expanded, boolean leaf, int row, boolean hasFocus) {
@@ -54,13 +63,19 @@ public class KbTreeCellRenderer extends DefaultTreeCellRenderer {
 
         if (value instanceof DefaultMutableTreeNode node && node.getUserObject() instanceof KbPage page) {
             setText(page.getTitle());
-            setIcon(node.getChildCount() > 0 ? KbIcons.PAGE_STACK : KbIcons.PAGE);
+            Icon icon = node.getChildCount() > 0 ? KbIcons.PAGE_STACK : KbIcons.PAGE;
+            PageStatus.Status status = workflow.find(PageStatus.of(page.getTags()));
+            setIcon(status == null ? icon : KbIcons.withDot(icon, KbTheme.statusColor(status)));
             StringBuilder tip = new StringBuilder("<html><b>").append(escape(page.getTitle())).append("</b>");
             if (page.getLastModifiedBy() != null) {
                 tip.append("<br>Edited by ").append(escape(page.getLastModifiedBy()));
             }
-            if (!page.getTags().isEmpty()) {
-                tip.append("<br>Tags: ").append(escape(String.join(", ", page.getTags())));
+            if (status != null) {
+                tip.append("<br>Status: ").append(escape(status.name()));
+            }
+            List<String> tags = PageStatus.withoutStatus(page.getTags());
+            if (!tags.isEmpty()) {
+                tip.append("<br>Tags: ").append(escape(String.join(", ", tags)));
             }
             setToolTipText(tip.append("</html>").toString());
             if (!selected && matchedPageIds != null && !matchedPageIds.contains(page.getId())) {

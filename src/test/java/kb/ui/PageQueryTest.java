@@ -62,6 +62,16 @@ public class PageQueryTest {
     }
 
     @Test
+    public void statusTermsMatchStatusTags() {
+        PageQuery q = PageQuery.parse("status:In-Progress crc");
+        assertEquals(List.of("status/in-progress"), q.tags());
+        assertEquals("crc", q.text());
+        assertTrue(q.matchesTags(List.of("crypto", "status/in-progress")));
+        assertFalse(q.matchesTags(List.of("status/done")));
+        assertEquals(List.of("status/needs-review"), PageQuery.parse("status:\"Needs review\"").tags());
+    }
+
+    @Test
     public void emptyQuery() {
         assertTrue(PageQuery.parse("   ").isEmpty());
         assertFalse(PageQuery.parse("tag:x").isEmpty());

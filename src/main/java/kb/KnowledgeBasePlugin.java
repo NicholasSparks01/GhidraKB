@@ -80,6 +80,12 @@ public class KnowledgeBasePlugin extends ProgramPlugin {
     }
 
     @Override
+    protected void dispose() {
+        provider.dispose();
+        super.dispose();
+    }
+
+    @Override
     protected void programOpened(Program program) {
         // A program can be "opened" (loaded into the tool) without yet being
         // the *active* one if multiple programs are open; we only swap the

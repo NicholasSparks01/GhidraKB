@@ -102,6 +102,14 @@
     <P>Lists the pages that link to where the cursor is: the address itself, the function it's in,
     or the data type under it.</P>
 
+    <H2><A name="Statuses"></A>Statuses</H2>
+
+    <P>Each page can have a status, shown as a solid pill before its tags and as a colored dot on
+    its icon in the page list. Click the pill to change it. The statuses are set in
+    <A href="#Options">Tool Options</A>; search for <CODE>status:done</CODE> to list the pages
+    with a status. A status is stored as a <CODE>status/&lt;name&gt;</CODE> tag, which a synced
+    Obsidian vault shows as a nested tag.</P>
+
     <H2><A name="Search"></A>Tags and Search</H2>
 
     <P>Tags show under a page's title, each in its own color. Click <B>+ Tag</B> to add some
@@ -118,6 +126,19 @@
     Obsidian vault: one file per page, sub-pages in sub-folders. Edits on either side are picked
     up; a page deleted in the panel moves its file to the folder's <CODE>.trash</CODE>.
     <A name="Refresh"></A><B>Refresh</B> (F5) reloads from the program and the folder.</P>
+
+    <H2><A name="Options"></A>Options</H2>
+
+    <P>Under <B>Edit &rarr; Tool Options &rarr; Knowledge Base</B>:</P>
+
+    <UL>
+      <LI><B>Page Statuses</B> &ndash; the statuses on offer, in order, comma-separated. End a name
+      with <CODE>*</CODE> to count it as finished; otherwise the last one is.</LI>
+      <LI><B>Knowledge Discovery</B> &ndash; suggestions about the function at the cursor and, on the
+      dashboard, the functions most worth documenting next.</LI>
+      <LI><B>Render Mermaid Diagrams</B> &ndash; draw <CODE>```mermaid</CODE> blocks as
+      diagrams.</LI>
+    </UL>
 
     <H2><A name="Keys"></A>Key Bindings</H2>
 

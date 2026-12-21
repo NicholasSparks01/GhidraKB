@@ -186,6 +186,20 @@ Click a page (or select it and press Enter) to open it. Hover for the
 links that matched. New links in a page you're editing show up once you
 leave the editor.
 
+## Statuses
+
+Each page can have a status, shown as a solid pill before its tags and as
+a colored dot on its icon in the page list. Click it to pick another. The
+statuses on offer are set under **Edit -> Tool Options -> Knowledge Base
+-> Page Statuses** (default: *Not started, In progress, Needs review,
+Done*): list them in order, and end a name with `*` to count it as
+finished -- otherwise the last one is. Search for `status:done` (or click
+a status on the dashboard) to list the pages with it.
+
+A status is stored as a nested tag, `status/in-progress`, so it needs no
+format change: older versions of the plugin show it as an ordinary tag,
+and in a synced Obsidian vault it appears under the `status` tag.
+
 ## Tags
 
 Freeform tags (triage status, topic, whatever) show as chips under the

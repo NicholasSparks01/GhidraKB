@@ -156,6 +156,19 @@ public final class KbTheme {
         return chipForeground(0);
     }
 
+    /** A status's dot / bar color; gray for a neutral status. */
+    public static Color statusColor(kb.model.PageStatus.Status s) {
+        return Float.isNaN(s.hue()) ? blend(muted(), background(), 0.15) : hueStrong(s.hue());
+    }
+
+    public static Color statusBackground(kb.model.PageStatus.Status s) {
+        return Float.isNaN(s.hue()) ? subtle() : chipBackground(s.hue());
+    }
+
+    public static Color statusText(kb.model.PageStatus.Status s) {
+        return Float.isNaN(s.hue()) ? foreground() : chipForeground(s.hue());
+    }
+
     /** A soft panel background in this hue (callouts, progress bars). */
     public static Color hueBackground(float hue) {
         return isDark() ? Color.getHSBColor(hue / 360f, 0.35f, 0.22f)

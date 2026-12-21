@@ -115,6 +115,25 @@ public final class KbIcons {
         g.fillOval(4, 4, 3, 3);
     });
 
+    /** A colored dot (menus, legends). */
+    public static Icon dot(Color color) {
+        return new Painted(12, (g, c) -> {
+            g.setColor(color);
+            g.fillOval(2, 2, 8, 8);
+        });
+    }
+
+    /** The icon with a small status dot at its bottom right. */
+    public static Icon withDot(Icon icon, Color dot) {
+        return new Painted(16, (g, c) -> {
+            icon.paintIcon(c, g, 0, 0);
+            g.setColor(KbTheme.background());
+            g.fillOval(9, 9, 7, 7);
+            g.setColor(dot);
+            g.fillOval(10, 10, 5, 5);
+        });
+    }
+
     private static void page(Graphics2D g, float x, float y, Component c, boolean filled) {
         page(g, x, y, c, filled, 10, 13);
     }

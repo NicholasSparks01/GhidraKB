@@ -15,6 +15,8 @@
  */
 package kb.ui;
 
+import kb.model.PageStatus;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -28,7 +30,7 @@ import java.util.regex.Pattern;
  */
 public record PageQuery(List<String> tags, String text) {
 
-    private static final Pattern TAG_TERM = Pattern.compile("(?i)\\btag:(\"([^\"]*)\"|(\\S+))");
+    private static final Pattern TAG_TERM = Pattern.compile("(?i)\\b(tag|status):(\"([^\"]*)\"|(\\S+))");
 
     public static PageQuery parse(String input) {
         String s = input == null ? "" : input;
@@ -37,15 +39,23 @@ public record PageQuery(List<String> tags, String text) {
         StringBuilder rest = new StringBuilder();
         int last = 0;
         while (m.find()) {
-            String tag = m.group(2) != null ? m.group(2) : m.group(3);
+            String tag = m.group(3) != null ? m.group(3) : m.group(4);
             if (!tag.isBlank()) {
-                tags.add(tag.trim().toLowerCase(Locale.ROOT));
+                // A status is a status/<slug> tag (kb.model.PageStatus).
+                tags.add(m.group(1).equalsIgnoreCase("status")
+                        ? PageStatus.PREFIX + PageStatus.slug(tag)
+                        : tag.trim().toLowerCase(Locale.ROOT));
             }
             rest.append(s, last, m.start()).append(' ');
             last = m.end();
         }
         rest.append(s.substring(last));
         return new PageQuery(List.copyOf(tags), rest.toString().trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT));
+    }
+
+    /** The search-box term for a status. */
+    public static String statusToken(String slug) {
+        return "status:" + slug;
     }
 
     /** The search-box term for a tag, quoted when it contains spaces. */

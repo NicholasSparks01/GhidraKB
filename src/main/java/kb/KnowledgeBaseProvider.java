@@ -66,6 +66,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     private PageController pageController;
     private MentionsController mentionsController;
     private StatusBar statusBar;
+    private KbOptions options;
 
     public KnowledgeBaseProvider(PluginTool tool, Program program) {
         super(tool, "Knowledge Base", "KB");
@@ -90,6 +91,11 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     public void programOpened(Program newProgram) {
         this.program = newProgram;
         pageController.programOpened(newProgram);
+    }
+
+    /** The plugin is going away: stop listening to Tool Options. */
+    void dispose() {
+        options.dispose();
     }
 
     public void programClosed() {
@@ -133,6 +139,10 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         mentionsController = new MentionsController(pageController);
         statusBar = new StatusBar();
         pageController.wire(treeController, editorController, mentionsController, statusBar);
+        options = new KbOptions(tool, pageController::optionsChanged);
+        pageController.setOptions(options);
+        editorController.setWorkflow(options.workflow());
+        treeController.setWorkflow(options.workflow());
 
         // Left side: the page tree, with the "Mentioned here" list under it.
         JSplitPane leftPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
