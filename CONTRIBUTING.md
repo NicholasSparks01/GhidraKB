@@ -33,6 +33,8 @@ where a subtle bug would silently corrupt or drop a user's notes:
   (hidden folders like `.trash` are skipped)
 - `kb.sync.DuplicateIds` -- which file keeps a page's id when a note was
   copied outside Ghidra
+- `kb.mentions.MentionIndex` -- which pages the "Mentioned here" panel lists
+  for a cursor location, and in what order
 - `kb.ui.MarkdownRenderer` -- markdown-to-HTML, including HTML escaping
 - `kb.model.PageLinks` -- cross-page link resolution and backlinks
 

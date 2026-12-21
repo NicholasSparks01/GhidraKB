@@ -59,6 +59,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     private TreeController treeController;
     private EditorController editorController;
     private PageController pageController;
+    private MentionsController mentionsController;
 
     public KnowledgeBaseProvider(PluginTool tool, Program program) {
         super(tool, "Knowledge Base", "KB");
@@ -90,6 +91,11 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController.programClosed();
     }
 
+    /** The Listing/Decompiler cursor moved (forwarded by the plugin). */
+    public void locationChanged(ProgramLocation location) {
+        mentionsController.locationChanged(location);
+    }
+
     /** Asked by the plugin before Ghidra closes a program; flushes the
      *  page being edited. Returns false to cancel the close (never, today). */
     public boolean canCloseProgram(Program closing) {
@@ -119,10 +125,16 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController = new PageController(tool, mainPanel);
         treeController = new TreeController(pageController, pageController, pageController);
         editorController = new EditorController(pageController);
-        pageController.wire(treeController, editorController);
+        mentionsController = new MentionsController(pageController);
+        pageController.wire(treeController, editorController, mentionsController);
+
+        // Left side: the page tree, with the "Mentioned here" list under it.
+        JSplitPane leftPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
+                treeController.getComponent(), mentionsController.getComponent());
+        leftPane.setResizeWeight(0.7); // extra height goes mostly to the tree
 
         JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
-                treeController.getComponent(), editorController.getComponent());
+                leftPane, editorController.getComponent());
         splitPane.setDividerLocation(220);
         splitPane.setResizeWeight(0.0);
 

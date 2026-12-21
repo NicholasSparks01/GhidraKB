@@ -20,21 +20,14 @@ import ghidra.app.services.GoToService;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.data.DataType;
-import ghidra.program.model.data.DataTypeManager;
 import ghidra.program.model.listing.Bookmark;
-import ghidra.program.model.listing.BookmarkManager;
 import ghidra.program.model.listing.Function;
-import ghidra.program.model.listing.FunctionManager;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.symbol.Symbol;
-import ghidra.program.model.symbol.SymbolTable;
 import ghidra.util.Msg;
 import kb.model.KbReference;
 
 import javax.swing.JOptionPane;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 
 /**
@@ -90,7 +83,7 @@ public class KbLinkResolver {
     }
 
     private boolean goToAddress(String addrString) {
-        Address addr = program.getAddressFactory().getAddress(addrString);
+        Address addr = KbTargets.parseAddress(program, addrString);
         if (addr == null) {
             Msg.showWarn(this, null, "Knowledge Base",
                     "Could not parse address: " + addrString);
@@ -104,22 +97,7 @@ public class KbLinkResolver {
     }
 
     private boolean goToFunction(String nameOrAddress) {
-        FunctionManager fm = program.getFunctionManager();
-        // Try as an address first (e.g. FUN_00401000 style targets store the addr)
-        Address addr = program.getAddressFactory().getAddress(nameOrAddress);
-        Function fn = null;
-        if (addr != null) {
-            fn = fm.getFunctionAt(addr);
-        }
-        if (fn == null) {
-            // fall back to name match
-            for (Function candidate : fm.getFunctions(true)) {
-                if (candidate.getName().equals(nameOrAddress)) {
-                    fn = candidate;
-                    break;
-                }
-            }
-        }
+        Function fn = KbTargets.findFunction(program, nameOrAddress);
         if (fn == null) {
             Msg.showWarn(this, null, "Knowledge Base",
                     "Function not found: " + nameOrAddress);
@@ -133,8 +111,7 @@ public class KbLinkResolver {
     }
 
     private boolean goToSymbol(String name) {
-        SymbolTable table = program.getSymbolTable();
-        List<Symbol> matches = table.getGlobalSymbols(name);
+        List<Symbol> matches = KbTargets.findSymbols(program, name);
         if (matches.isEmpty()) {
             Msg.showWarn(this, null, "Knowledge Base", "Symbol not found: " + name);
             return false;
@@ -156,21 +133,12 @@ public class KbLinkResolver {
      * matches prompt the user to pick which one to go to.
      */
     private boolean goToBookmark(String category) {
-        BookmarkManager bm = program.getBookmarkManager();
-        List<Bookmark> matches = new ArrayList<>();
-        Iterator<Bookmark> it = bm.getBookmarksIterator();
-        while (it.hasNext()) {
-            Bookmark mark = it.next();
-            if (category.equals(mark.getCategory())) {
-                matches.add(mark);
-            }
-        }
+        List<Bookmark> matches = KbTargets.findBookmarks(program, category);
         if (matches.isEmpty()) {
             Msg.showWarn(this, null, "Knowledge Base",
                     "No bookmarks found in category: " + category);
             return false;
         }
-        Collections.sort(matches);
 
         Bookmark target = matches.get(0);
         if (matches.size() > 1) {
@@ -211,8 +179,7 @@ public class KbLinkResolver {
     }
 
     private boolean showDataType(String path) {
-        DataTypeManager dtm = program.getDataTypeManager();
-        DataType dt = dtm.getDataType(path);
+        DataType dt = KbTargets.findDataType(program, path);
         if (dt == null) {
             Msg.showWarn(this, null, "Knowledge Base", "Data type not found: " + path);
             return false;

@@ -33,6 +33,7 @@ import kb.storage.KbPageStore;
 import kb.sync.ExternalPage;
 import kb.sync.MarkdownSyncEngine;
 import kb.ui.KbPageTransferHandler;
+import kb.ui.MentionsPanel;
 
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
@@ -51,7 +52,8 @@ import java.util.Map;
  * JOptionPane/JFileChooser dialogs.
  */
 public class PageController implements TreeController.SelectionListener, KbPageTransferHandler.Callback,
-        EditorController.Listener, MarkdownSyncEngine.ConflictResolver, TreeController.ContextMenuListener {
+        EditorController.Listener, MarkdownSyncEngine.ConflictResolver, TreeController.ContextMenuListener,
+        MentionsPanel.Listener {
 
     /** How long to wait after the last keystroke before autosaving the body
      *  to the Program -- long enough to not fire mid-word on every
@@ -67,6 +69,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     // after, via wire() -- see KnowledgeBaseProvider.initializeUI().
     private TreeController treeController;
     private EditorController editorController;
+    private MentionsController mentionsController;
 
     private Program program;
     private SyncService syncService;
@@ -87,9 +90,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         this.dialogParent = dialogParent;
     }
 
-    void wire(TreeController treeController, EditorController editorController) {
+    void wire(TreeController treeController, EditorController editorController,
+            MentionsController mentionsController) {
         this.treeController = treeController;
         this.editorController = editorController;
+        this.mentionsController = mentionsController;
     }
 
     // -------------------------------
@@ -103,6 +108,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             if (program != null) {
                 program.addListener(programListener);
             }
+            mentionsController.setProgram(program);
         }
         refresh();
     }
@@ -121,6 +127,10 @@ public class PageController implements TreeController.SelectionListener, KbPageT
      * the panel's own saves (autosave included) don't trigger extra reloads.
      */
     private void onProgramChanged(DomainObjectChangedEvent ev) {
+        // Any change (a rename, a new function, a bookmark) can change what
+        // links resolve to, so the mentions panel re-resolves lazily.
+        mentionsController.programContentChanged();
+
         boolean relevant = ev.contains(DomainObjectEvent.RESTORED);
         if (!relevant && ev.contains(DomainObjectEvent.PROPERTY_CHANGED)) {
             for (DomainObjectChangeRecord rec : ev) {
@@ -167,6 +177,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         // open programs deactivates this one without that call, though.
         closeEditor();
         detachProgramListener();
+        mentionsController.setProgram(null);
         if (syncService != null) {
             syncService.stopWatching();
         }
@@ -201,6 +212,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
 
         allPages = new PageService(program).loadAll();
         treeController.setPages(allPages);
+        mentionsController.pagesChanged(allPages);
 
         if (allPages.isEmpty()) {
             editorController.showEmptyState(
@@ -481,7 +493,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
                         "No page matches this link: " + ref.getTarget());
                 return;
             }
-            treeController.selectPage(target.getId());
+            treeController.revealPage(target.getId());
             return;
         }
         if (program == null) {
@@ -489,6 +501,15 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             return;
         }
         new KbLinkResolver(tool, program).resolve(ref);
+    }
+
+    // ----------------------------------------------------------------
+    // MentionsPanel.Listener ("Mentioned here" list)
+    // ----------------------------------------------------------------
+
+    @Override
+    public void onMentionSelected(KbPage page) {
+        treeController.revealPage(page.getId());
     }
 
     @Override

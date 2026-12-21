@@ -28,6 +28,7 @@ import ghidra.framework.plugintool.PluginTool;
 import ghidra.framework.plugintool.util.PluginStatus;
 import ghidra.framework.model.DomainObject;
 import ghidra.program.model.listing.Program;
+import ghidra.program.util.ProgramLocation;
 import resources.Icons;
 
 /**
@@ -87,6 +88,11 @@ public class KnowledgeBasePlugin extends ProgramPlugin {
     @Override
     protected void programDeactivated(Program program) {
         provider.programClosed();
+    }
+
+    @Override
+    protected void locationChanged(ProgramLocation loc) {
+        provider.locationChanged(loc);
     }
 
     @Override

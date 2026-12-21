@@ -120,6 +120,20 @@ public class TreeController {
         }
     }
 
+    /** Selects a page like {@link #selectPage}, first clearing the search /
+     *  reference-type filter if that filter is what's hiding it -- for
+     *  jumps to a page from elsewhere (a page link, the mentions panel). */
+    public void revealPage(String pageId) {
+        DefaultMutableTreeNode root = (DefaultMutableTreeNode) treeModel.getRoot();
+        boolean filterActive = !searchField.getText().trim().isEmpty()
+                || refTypeFilter.getSelectedItem() != null;
+        if (filterActive && findPath(new TreePath(root), pageId) == null) {
+            searchField.setText("");
+            refTypeFilter.setSelectedItem(null);
+        }
+        selectPage(pageId);
+    }
+
     /** Clears the tracked selection without touching the tree's contents --
      *  used right before a delete + refresh so the refresh doesn't try to
      *  re-find the page that's about to be gone. */

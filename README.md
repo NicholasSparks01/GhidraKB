@@ -96,6 +96,22 @@ error.
 Fastest way to add an address link: right-click in the Listing or
 Decompiler and choose **Knowledge Base -> Add Reference Here**.
 
+## Mentioned here
+
+The **Mentioned here** list under the page tree follows your cursor in the
+Listing or Decompiler and shows every page whose links point at where you
+are, best match first:
+
+- **here** -- a link to the instruction, data or label under the cursor
+- **this function** -- a link to the function you're in
+- **data type here** -- a `datatype:` link to the type of the data under
+  the cursor (or of the struct field you're on)
+- **in this function** -- a link to some other spot inside the function
+
+Click a page (or select it and press Enter) to open it. Hover for the
+links that matched. New links in a page you're editing show up once you
+leave the editor.
+
 ## Tags
 
 Freeform tags (triage status, topic, whatever) show as chips under the
@@ -157,6 +173,8 @@ Thin Ghidra glue over plain controllers/services:
 - `PageService` / `SyncService` -- business logic
 - `kb.storage` -- persistence (`KbPageStore`, `KbPageCodec`)
 - `kb.sync` -- markdown-folder sync
+- `kb.mentions` -- the "Mentioned here" reverse index (`MentionIndex`, and
+  `MentionIndexBuilder`, which resolves links against the Program)
 - `kb.model` -- plain data (`KbPage`, `KbReference`, `PageLinks`)
 
 ```
