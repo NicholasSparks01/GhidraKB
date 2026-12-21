@@ -295,13 +295,9 @@ public class MarkdownSyncEngine {
         return "";
     }
 
+    /** Skips hidden folders such as .trash and .obsidian -- see SyncPaths. */
     private List<Path> findMarkdownFiles(Path root) throws IOException {
-        List<Path> files = new ArrayList<>();
-        try (Stream<Path> walk = Files.walk(root)) {
-            walk.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".md"))
-                    .forEach(files::add);
-        }
-        return files;
+        return SyncPaths.findMarkdownFiles(root);
     }
 
     private Path findFileById(Path root, String pageId) throws IOException {

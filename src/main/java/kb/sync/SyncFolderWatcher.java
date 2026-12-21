@@ -112,14 +112,9 @@ public class SyncFolderWatcher {
     /** Skips dot-directories (.obsidian, .git, .trash, ...) relative to the
      *  sync root -- watching them would mean every Obsidian workspace-state
      *  write triggers a reconcile pass for no benefit, since reconcile()
-     *  only ever looks at .md files anyway. */
+     *  ignores them too (both use {@link SyncPaths#isHidden}). */
     private boolean notHidden(Path dir) {
-        for (Path part : root.relativize(dir)) {
-            if (part.toString().startsWith(".")) {
-                return false;
-            }
-        }
-        return true;
+        return !SyncPaths.isHidden(root, dir);
     }
 
     private void register(Path dir) {

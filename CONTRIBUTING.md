@@ -29,6 +29,8 @@ where a subtle bug would silently corrupt or drop a user's notes:
 - `kb.storage.KbPageCodec` -- the on-disk page wire format (round-trip,
   legacy formats, control-char safety)
 - `kb.sync.MarkdownFrontmatter` -- parsing/rendering synced-file frontmatter
+- `kb.sync.SyncPaths` -- which files in the sync folder count as pages
+  (hidden folders like `.trash` are skipped)
 - `kb.ui.MarkdownRenderer` -- markdown-to-HTML, including HTML escaping
 - `kb.model.PageLinks` -- cross-page link resolution and backlinks
 

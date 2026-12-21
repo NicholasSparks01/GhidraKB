@@ -108,7 +108,9 @@ folder named after their parent. Sync is two-way and automatic: edit in
 Ghidra or in your markdown editor and the other side picks it up within
 moments, including renames, moves, and tags (via frontmatter). Conflicts,
 deletions, and importing unrelated existing notes always ask for
-confirmation first -- nothing happens silently.
+confirmation first -- nothing happens silently. Hidden folders such as
+`.obsidian`, `.git`, and `.trash` are ignored, so a note moved to
+Obsidian's trash counts as deleted.
 
 Each file starts with a small frontmatter block:
 
@@ -124,7 +126,9 @@ Page content here, including [[address:00401000|entry]] kb-links.
 ```
 
 Don't remove the `id` by hand -- it's what survives the file being renamed
-or moved. The sync folder is a personal, local setting, so teammates can
+or moved. Any other frontmatter you add (Obsidian properties such as
+`aliases`) is kept as-is when Ghidra rewrites the file, though it lives only
+in the file, not in the Program. The sync folder is a personal, local setting, so teammates can
 each point the same shared Knowledge Base at their own vault (or not sync
 at all).
 
