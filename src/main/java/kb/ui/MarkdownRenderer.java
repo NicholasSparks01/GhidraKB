@@ -131,7 +131,7 @@ public class MarkdownRenderer {
     private static final Pattern LIST_ITEM = Pattern.compile("^([ \\t]*)([-*+]|(\\d{1,9})[.)])\\s+(.*)$");
     private static final Pattern TASK = Pattern.compile("^\\[([ xX])\\]\\s+(.*)$");
     private static final Pattern RULE = Pattern.compile("^(-{3,}|\\*{3,}|_{3,})$");
-    private static final Pattern TABLE_SEPARATOR = Pattern.compile("^\\s*\\|?\\s*:?-+:?\\s*(?:\\|\\s*:?-+:?\\s*)*+\\|?\\s*$");
+    private static final Pattern SEPARATOR_CELL = Pattern.compile("\\s*:?-+:?\\s*");
     private static final Pattern MD_LINK =
             Pattern.compile("\\[([^\\[\\]]+)\\]\\(((?:https?://|mailto:)[^)\\s]+)\\)");
 
@@ -141,6 +141,23 @@ public class MarkdownRenderer {
 
     private String renderBody(String markdown) {
         return renderBody(markdown, 0);
+    }
+
+    /** The line under a table's header: "| --- | :-: |". */
+    private static boolean isTableSeparator(String line) {
+        String cells = line.strip();
+        if (cells.startsWith("|")) {
+            cells = cells.substring(1);
+        }
+        if (cells.endsWith("|")) {
+            cells = cells.substring(0, cells.length() - 1);
+        }
+        for (String cell : cells.split("\\|", -1)) {
+            if (!SEPARATOR_CELL.matcher(cell).matches()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Renders markdown whose first line is line {@code lineOffset} of the
@@ -237,7 +254,7 @@ public class MarkdownRenderer {
                 continue;
             }
             if (line.indexOf('|') >= 0 && i + 1 < lines.length && lines[i + 1].indexOf('|') >= 0
-                    && TABLE_SEPARATOR.matcher(lines[i + 1]).matches()) {
+                    && isTableSeparator(lines[i + 1])) {
                 inParagraph = closeParagraph(html, inParagraph);
                 closeLists(html, lists, -1);
                 i = renderTable(html, lines, i);
