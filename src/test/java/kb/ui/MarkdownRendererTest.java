@@ -31,16 +31,41 @@ public class MarkdownRendererTest {
 
     private final MarkdownRenderer renderer = new MarkdownRenderer();
 
-    /** Nor may one hold up Ghidra: lines that are nearly something, at length. */
-    @Test(timeout = 20000)
-    public void oddLinesAreQuick() {
-        for (String odd : new String[] { "> ", ">", " ", "\t", "- ", "* ", "*", "**a", "~~", "`", "[", "[[", "![[", "[a](",
-                "| ", "|-", "| - ", ":-", "#", "1. ", "&", "<", "- [", "> [!", "https://a." }) {
-            String line = odd.repeat(2000);
-            renderer.render(line);
-            renderer.render(line + "x");
-            renderer.render("| a | b |\n" + line + "x\n| c | d |");
+    /** Nothing in a page may hold up Ghidra or fail to be drawn: lines that
+     *  are nearly something, at length, and with little stack to spare. */
+    @Test
+    public void oddLinesAreQuick() throws Exception {
+        Throwable[] failed = new Throwable[1];
+        String[] current = new String[1];
+        Thread t = new Thread(null, () -> {
+            for (String odd : new String[] { "> ", ">", "> - ", "> > [!note] ", " ", "\t", "- ", "* ", "*", "**a", "~~",
+                    "`", "[", "[[", "![[", "[a](", "| ", "|-", "| - ", ":-", "#", "1. ", "&", "<", "- [", "> [!",
+                    "https://a." }) {
+                current[0] = odd;
+                String line = odd.repeat(2000);
+                renderer.render(line);
+                renderer.render(line + "x");
+                renderer.render((line + "x\n").repeat(3));
+                renderer.render("| a | b |\n" + line + "x\n| c | d |");
+            }
+            current[0] = null;
+        }, "odd lines", 256 * 1024);
+        t.setUncaughtExceptionHandler((thread, e) -> failed[0] = e);
+        t.setDaemon(true);
+        t.start();
+        t.join(20_000);
+        if (failed[0] != null) {
+            throw new AssertionError("With \"" + current[0] + "\": " + failed[0], failed[0]);
         }
+        assertFalse("Too slow with \"" + current[0] + "\"", t.isAlive());
+    }
+
+    @Test
+    public void deepQuotesStillShowTheirText() {
+        String html = renderer.render("> ".repeat(500) + "at the bottom");
+        assertTrue(html.contains("at the bottom"));
+        assertFalse("no stray marks", html.contains("&gt;"));
+        assertEquals(3, renderer.render("> > > three").split("<blockquote>", -1).length - 1);
     }
 
     @Test
