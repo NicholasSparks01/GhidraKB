@@ -41,6 +41,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JViewport;
 import javax.swing.JToggleButton;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
@@ -266,9 +267,15 @@ public class EditorController {
      *  moves the view (to the top, then to the caret), so a second render
      *  before then must not take the position for the reader's. */
     private Point scrollTo;
+    /** Where the reader was when the page last got too short for it (an
+     *  embed being read again is only a line), and where that left them:
+     *  if they're still there when it grows back, they go back too. */
+    private Point outOfReach;
+    private Point stoppedAt;
 
     private void renderViewerInPlace() {
-        renderViewerAt(scrollTo != null ? scrollTo : viewerScroll.getViewport().getViewPosition());
+        Point now = viewerScroll.getViewport().getViewPosition();
+        renderViewerAt(scrollTo != null ? scrollTo : outOfReach != null && now.equals(stoppedAt) ? outOfReach : now);
     }
 
     private void renderViewerAt(Point position) {
@@ -280,7 +287,12 @@ public class EditorController {
             // Twice over: the caret scrolls itself into view in an event of
             // its own, queued by the lines above.
             javax.swing.SwingUtilities.invokeLater(() -> javax.swing.SwingUtilities.invokeLater(() -> {
-                viewerScroll.getViewport().setViewPosition(scrollTo);
+                JViewport port = viewerScroll.getViewport();
+                int lowest = Math.max(0, port.getViewSize().height - port.getExtentSize().height);
+                Point reachable = new Point(scrollTo.x, Math.min(scrollTo.y, lowest));
+                port.setViewPosition(reachable);
+                outOfReach = reachable.equals(scrollTo) ? null : scrollTo;
+                stoppedAt = reachable;
                 scrollTo = null;
             }));
         }

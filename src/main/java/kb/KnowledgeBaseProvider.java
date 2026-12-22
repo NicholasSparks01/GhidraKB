@@ -27,6 +27,7 @@ import docking.action.ToolBarData;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
+import kb.model.KbPage;
 import kb.model.KbReference;
 import kb.subsystem.Subsystem.Member;
 import kb.ui.KbIcons;
@@ -104,6 +105,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         options.dispose();
         graphs.dispose();
         pageController.dispose();
+        mentionsController.dispose();
     }
 
     public void programClosed() {
@@ -115,6 +117,14 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     public void locationChanged(ProgramLocation location) {
         mentionsController.locationChanged(location);
         pageController.setCursorLocation(location);
+    }
+
+    /** Opens a page from a margin icon, bringing the panel up if it's closed
+     *  or behind another. */
+    private void openFromMargin(KbPage page) {
+        tool.showComponentProvider(this, true);
+        toFront();
+        pageController.onMentionSelected(page);
     }
 
     /** Asked by the plugin before Ghidra closes a program; flushes the
@@ -149,7 +159,8 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController = new PageController(tool, mainPanel);
         treeController = new TreeController(pageController, pageController, pageController);
         editorController = new EditorController(pageController);
-        mentionsController = new MentionsController(pageController, pageController, pageController::knowledgeMap);
+        mentionsController = new MentionsController(pageController, pageController, pageController::knowledgeMap,
+                new MarginIcons(tool, this::openFromMargin));
         statusBar = new StatusBar();
         pageController.wire(treeController, editorController, mentionsController, statusBar);
         options = new KbOptions(tool, pageController::optionsChanged);
@@ -160,6 +171,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         editorController.setMermaidEnabled(options.mermaidEnabled());
         editorController.setEmbedsEnabled(options.embedsEnabled());
         mentionsController.setDiscoveryEnabled(options.discoveryEnabled());
+        mentionsController.setMarginIconsEnabled(options.marginIconsEnabled());
         treeController.setWorkflow(options.workflow());
 
         // Left side: the page tree, with the "Mentioned here" list under it.

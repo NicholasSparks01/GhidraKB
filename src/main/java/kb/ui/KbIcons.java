@@ -38,6 +38,13 @@ public final class KbIcons {
     /** A page (document with a folded corner). */
     public static final Icon PAGE = new Painted(16, (g, c) -> page(g, 3, 1, c, false));
 
+    /** A small page in the lower right corner, the rest see-through: for the
+     *  Listing's margin, where it shares the space with bookmarks. */
+    public static final Icon MARGIN_BADGE = new Painted(16, (g, c) -> page(g, 7, 5, c, false, 8, 10));
+
+    /** The same page on its own, for the Decompiler's margin. */
+    public static final Icon MARGIN_PAGE = new Painted(12, (g, c) -> page(g, 2, 1, c, false, 8, 10));
+
     /** A page that has sub-pages (a stack of two documents). */
     public static final Icon PAGE_STACK = new Painted(16, (g, c) -> {
         g.setColor(KbTheme.blend(KbTheme.muted(), KbTheme.background(), 0.35));

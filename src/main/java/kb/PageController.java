@@ -960,6 +960,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         editorController.setMermaidEnabled(options.mermaidEnabled());
         editorController.setEmbedsEnabled(options.embedsEnabled());
         mentionsController.setDiscoveryEnabled(options.discoveryEnabled());
+        mentionsController.setMarginIconsEnabled(options.marginIconsEnabled());
         treeController.setWorkflow(options.workflow());
         refresh();
     }

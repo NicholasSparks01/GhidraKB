@@ -132,6 +132,51 @@ public class MentionIndexTest {
     }
 
     @Test
+    public void marksListFunctionPagesFirstAndEachPageOnce() {
+        KbPage note = page("A note");
+        KbPage about = page("B about");
+        MentionIndex index = new MentionIndex();
+        index.addMark(a(0x1000), note, false);
+        index.addMark(a(0x1000), about, false);
+        index.addMark(a(0x1000), about, true);
+        index.addMark(a(0x1000), about, false);
+        index.addMark(a(0x2000), note, false);
+
+        assertEquals(new AddressSet(range(0x1000, 0x1000)).union(range(0x2000, 0x2000)), index.markedAddresses());
+        assertEquals(List.of(new MentionIndex.Mark(about, true), new MentionIndex.Mark(note, false)),
+                index.marksAt(a(0x1000)));
+        assertTrue(index.marksAt(a(0x1001)).isEmpty());
+    }
+
+    /** The binary search must find just what looking at every range would. */
+    @Test
+    public void rangesAreFoundLikeAFullScanWould() {
+        java.util.Random rnd = new java.util.Random(7);
+        for (int round = 0; round < 50; round++) {
+            RangeIndex<Integer> index = new RangeIndex<>();
+            int[][] ranges = new int[rnd.nextInt(60)][];
+            for (int i = 0; i < ranges.length; i++) {
+                int start = rnd.nextInt(500);
+                ranges[i] = new int[] { start, start + (rnd.nextInt(5) == 0 ? rnd.nextInt(300) : rnd.nextInt(4)) };
+                index.add(a(ranges[i][0]), a(ranges[i][1]), i);
+            }
+            for (int q = 0; q < 60; q++) {
+                int from = rnd.nextInt(800);
+                int to = from + (q % 2 == 0 ? 0 : rnd.nextInt(100));
+                Set<Integer> expected = new java.util.TreeSet<>();
+                for (int i = 0; i < ranges.length; i++) {
+                    if (ranges[i][0] <= to && ranges[i][1] >= from) {
+                        expected.add(i);
+                    }
+                }
+                Set<Integer> found = new java.util.TreeSet<>();
+                index.touching(a(from), a(to), found::add);
+                assertEquals(expected, found);
+            }
+        }
+    }
+
+    @Test
     public void emptyOrMissingInputsFindNothing() {
         MentionIndex index = new MentionIndex();
         index.addAddresses(page("Ignored"), ref(KbReference.Type.ADDRESS, "x"), new AddressSet(), false);

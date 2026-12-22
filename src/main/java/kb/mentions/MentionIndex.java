@@ -16,6 +16,8 @@
 package kb.mentions;
 
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressRange;
+import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import kb.model.KbPage;
 import kb.model.KbReference;
@@ -27,13 +29,16 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Reverse index from places in the binary to the Knowledge Base pages whose
  * kb-links point at them -- the "which pages mention what I'm looking at"
  * half of the panel. Holds already-resolved targets (see
  * {@link MentionIndexBuilder}); matching here is pure, so it's unit tested
- * without a Program.
+ * without a Program. Lookups are by binary search, however many links there
+ * are; once built, an index only answers questions, so it can be built on one
+ * thread and used on another.
  *
  * A cursor location is described by its address, the body of the function
  * containing it (if any), and the data type paths of the data under it.
@@ -73,13 +78,26 @@ public final class MentionIndex {
     public record Match(KbPage page, Kind kind, List<KbReference> refs) {
     }
 
-    private record AddressMention(KbPage page, KbReference ref, AddressSetView where, boolean functionWide) {
+    /** A page with a link to exactly this address, for the icons in the
+     *  Listing's and Decompiler's margins.
+     *
+     * @param function the link is to the function that starts here
+     */
+    public record Mark(KbPage page, boolean function) {
+    }
+
+    /** @param order when it was added: matches are listed in this order */
+    private record AddressMention(int order, KbPage page, KbReference ref, boolean functionWide) {
     }
 
     private record TypeMention(KbPage page, KbReference ref) {
     }
 
-    private final List<AddressMention> addressMentions = new ArrayList<>();
+    private final RangeIndex<AddressMention> spots = new RangeIndex<>();
+    private final RangeIndex<AddressMention> functions = new RangeIndex<>();
+    private int added;
+    private final Map<Address, List<Mark>> marks = new HashMap<>();
+    private AddressSet marked;
     private final Map<String, List<TypeMention>> typeMentionsByPath = new HashMap<>();
 
     /**
@@ -91,8 +109,58 @@ public final class MentionIndex {
      */
     public void addAddresses(KbPage page, KbReference ref, AddressSetView where, boolean functionWide) {
         if (where != null && !where.isEmpty()) {
-            addressMentions.add(new AddressMention(page, ref, where, functionWide));
+            AddressMention m = new AddressMention(added++, page, ref, functionWide);
+            for (AddressRange r : where) {
+                (functionWide ? functions : spots).add(r.getMinAddress(), r.getMaxAddress(), m);
+            }
         }
+    }
+
+    /** Records that a margin icon belongs at this address for this page.
+     *  Separate from {@link #addAddresses}, because not every place that
+     *  counts as a mention gets an icon. */
+    public void addMark(Address at, KbPage page, boolean function) {
+        List<Mark> here = marks.computeIfAbsent(at, k -> new ArrayList<>(1));
+        for (int i = 0; i < here.size(); i++) {
+            if (here.get(i).page().getId().equals(page.getId())) {
+                if (function) {
+                    here.set(i, new Mark(page, true));
+                }
+                return;
+            }
+        }
+        here.add(new Mark(page, function));
+        marked = null;
+    }
+
+    /** The pages with a link to exactly this address, those about the
+     *  function that starts here first, then by title. */
+    public List<Mark> marksAt(Address at) {
+        return marks.getOrDefault(at, List.of());
+    }
+
+    /** Every address with a margin icon. */
+    public AddressSetView markedAddresses() {
+        if (marked == null) {
+            finish();
+        }
+        return marked;
+    }
+
+    /** Sorts everything for looking up. Done by itself when first needed;
+     *  called where the index is built, so that doesn't fall to the Swing
+     *  thread. */
+    void finish() {
+        spots.finish();
+        functions.finish();
+        AddressSet set = new AddressSet();
+        for (Map.Entry<Address, List<Mark>> e : marks.entrySet()) {
+            set.add(e.getKey());
+            e.getValue().sort(Comparator.comparing((Mark m) -> !m.function())
+                    .thenComparing(m -> m.page().getTitle() == null ? "" : m.page().getTitle(),
+                            String.CASE_INSENSITIVE_ORDER));
+        }
+        marked = set;
     }
 
     /** Records that a page's link names the data type at this path. */
@@ -104,7 +172,7 @@ public final class MentionIndex {
     }
 
     public boolean isEmpty() {
-        return addressMentions.isEmpty() && typeMentionsByPath.isEmpty();
+        return spots.isEmpty() && functions.isEmpty() && typeMentionsByPath.isEmpty();
     }
 
     /**
@@ -122,17 +190,16 @@ public final class MentionIndex {
             return List.of();
         }
         Map<String, Builder> byPage = new LinkedHashMap<>();
-        for (AddressMention m : addressMentions) {
-            Kind kind = null;
-            if (m.where.contains(cursor)) {
-                kind = m.functionWide ? Kind.FUNCTION : Kind.AT_CURSOR;
-            } else if (!m.functionWide && functionBody != null && m.where.intersects(functionBody)) {
-                kind = Kind.IN_FUNCTION;
-            }
-            if (kind != null) {
-                byPage.computeIfAbsent(m.page.getId(), k -> new Builder(m.page)).add(kind, m.ref);
+        Map<AddressMention, Kind> hits = new TreeMap<>(Comparator.comparingInt(AddressMention::order));
+        spots.containing(cursor, m -> hits.put(m, Kind.AT_CURSOR));
+        functions.containing(cursor, m -> hits.put(m, Kind.FUNCTION));
+        if (functionBody != null) {
+            for (AddressRange r : functionBody) {
+                spots.touching(r.getMinAddress(), r.getMaxAddress(), m -> hits.putIfAbsent(m, Kind.IN_FUNCTION));
             }
         }
+        hits.forEach((m, kind) -> byPage.computeIfAbsent(m.page.getId(), k -> new Builder(m.page))
+                .add(kind, m.ref));
         if (dataTypePathsAtCursor != null) {
             for (String path : dataTypePathsAtCursor) {
                 for (TypeMention m : typeMentionsByPath.getOrDefault(path, List.of())) {

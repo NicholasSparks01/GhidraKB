@@ -33,6 +33,7 @@ public final class KbOptions implements OptionsChangeListener {
     public static final String DISCOVERY = "Knowledge Discovery";
     public static final String MERMAID = "Render Mermaid Diagrams";
     public static final String EMBEDS = "Live Embeds";
+    public static final String MARGIN_ICONS = "Margin Icons";
 
     private final PluginTool tool;
     private final ToolOptions options;
@@ -42,6 +43,7 @@ public final class KbOptions implements OptionsChangeListener {
     private boolean discovery;
     private boolean mermaid;
     private boolean embeds;
+    private boolean marginIcons;
 
     public KbOptions(PluginTool tool, Runnable onChange) {
         this.tool = tool;
@@ -60,6 +62,9 @@ public final class KbOptions implements OptionsChangeListener {
         options.registerOption(EMBEDS, true, help,
                 "Show what ![[decompile:...]], ![[disasm:...]] and ![[struct:...]] name in the page, read from "
                         + "the program and kept up to date. Off, they're shown as links.");
+        options.registerOption(MARGIN_ICONS, true, help,
+                "Mark the addresses and functions that pages link to with a small page icon in the margins of the "
+                        + "Listing and the Decompiler.");
         read();
         options.addOptionsChangeListener(this);
     }
@@ -69,6 +74,7 @@ public final class KbOptions implements OptionsChangeListener {
         discovery = options.getBoolean(DISCOVERY, true);
         mermaid = options.getBoolean(MERMAID, true);
         embeds = options.getBoolean(EMBEDS, true);
+        marginIcons = options.getBoolean(MARGIN_ICONS, true);
     }
 
     @Override
@@ -87,6 +93,10 @@ public final class KbOptions implements OptionsChangeListener {
 
     public boolean embedsEnabled() {
         return embeds;
+    }
+
+    public boolean marginIconsEnabled() {
+        return marginIcons;
     }
 
     public boolean mermaidEnabled() {

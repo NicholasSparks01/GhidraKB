@@ -243,6 +243,21 @@ cursor: the function (or the function an operand calls), the label, the
 data type (of the data, struct field, variable or type name you're on) and
 the address. The link goes into the selected page at the editor's caret.
 
+## Margin icons
+
+A small page icon marks every address and function that pages link to:
+
+- in the **Listing**, in the marker margin on the left, beside any bookmark.
+  A link to a function marks its first line only.
+- in the **Decompiler**, in a narrow margin left of the line numbers: the line
+  with the function's name for links to the function, and the line made from
+  an address for links to that address. Only the main Decompiler window has
+  it, not snapshots of it.
+
+Hover for the pages' titles; double-click to open one. Links to a bookmark
+category or a data type have no icon, since those can be all over the
+program. **Margin Icons** in Tool Options turns them off.
+
 ## Mentioned here
 
 The **Mentioned here** list under the page tree follows your cursor in the
@@ -426,7 +441,9 @@ Thin Ghidra glue over plain controllers/services:
 - `kb.storage` -- persistence (`KbPageStore`, `KbPageCodec`)
 - `kb.sync` -- markdown-folder sync
 - `kb.mentions` -- the "Mentioned here" reverse index (`MentionIndex`, and
-  `MentionIndexBuilder`, which resolves links against the Program)
+  `MentionIndexBuilder`, which resolves links against the Program), kept
+  current in the background by `MentionWatcher`; `MarginIcons` shows it in
+  the Listing's and Decompiler's margins
 - `kb.embed` -- live embeds: reading them from the program (`EmbedReader`) and
   keeping what's on show up to date (`EmbedLibrary`)
 - `kb.links` -- link maintenance and authoring: rename following

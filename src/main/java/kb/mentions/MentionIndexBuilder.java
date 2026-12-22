@@ -62,22 +62,37 @@ public final class MentionIndexBuilder {
      *  deleted targets) are left out; page-to-page links aren't places in
      *  the binary and are skipped. */
     public static MentionIndex build(Program program, List<KbPage> pages) {
+        return buildFrom(program, linksOf(pages));
+    }
+
+    /** A page's links as they were when this was made. */
+    record PageLinks(KbPage page, List<KbReference> refs) {
+    }
+
+    /** Copies out the pages' links (quick), so {@link #buildFrom} can go
+     *  through them on another thread while pages are being edited. */
+    static List<PageLinks> linksOf(List<KbPage> pages) {
+        return pages.stream().map(p -> new PageLinks(p, List.copyOf(p.getReferences()))).toList();
+    }
+
+    static MentionIndex buildFrom(Program program, List<PageLinks> pages) {
         MentionIndex index = new MentionIndex();
         Listing listing = program.getListing();
         Map<String, AddressSet> bookmarkCategories = new HashMap<>();
-        for (KbPage page : pages) {
-            for (KbReference ref : page.getReferences()) {
+        for (PageLinks links : pages) {
+            KbPage page = links.page();
+            for (KbReference ref : links.refs()) {
                 switch (ref.getType()) {
                     case ADDRESS -> {
                         Address addr = KbTargets.parseAddress(program, ref.getTarget());
                         if (addr != null) {
-                            index.addAddresses(page, ref, codeUnitAt(listing, addr), false);
+                            addSpot(listing, index, page, ref, addr);
                         }
                     }
                     case FUNCTION -> {
                         Function fn = KbTargets.findFunction(program, ref.getTarget());
                         if (fn != null) {
-                            index.addAddresses(page, ref, new AddressSet(fn.getBody()), true);
+                            addFunction(index, page, ref, fn);
                         }
                     }
                     case SYMBOL -> addSymbol(program, listing, index, page, ref);
@@ -95,7 +110,20 @@ public final class MentionIndexBuilder {
                 }
             }
         }
+        index.finish();
         return index;
+    }
+
+    private static void addSpot(Listing listing, MentionIndex index, KbPage page, KbReference ref, Address addr) {
+        AddressSet unit = codeUnitAt(listing, addr);
+        index.addAddresses(page, ref, unit, false);
+        index.addMark(unit.getMinAddress(), page, false);
+    }
+
+    /** Only the entry point gets an icon, not every line of the body. */
+    private static void addFunction(MentionIndex index, KbPage page, KbReference ref, Function fn) {
+        index.addAddresses(page, ref, fn.getBody(), true);
+        index.addMark(fn.getEntryPoint(), page, true);
     }
 
     /** A symbol naming a function counts as a link to the whole function;
@@ -108,9 +136,11 @@ public final class MentionIndexBuilder {
                     ? program.getFunctionManager().getFunctionAt(sym.getAddress())
                     : null;
             if (fn != null) {
-                index.addAddresses(page, ref, new AddressSet(fn.getBody()), true);
+                addFunction(index, page, ref, fn);
             } else {
-                spots.add(codeUnitAt(listing, sym.getAddress()));
+                AddressSet unit = codeUnitAt(listing, sym.getAddress());
+                spots.add(unit);
+                index.addMark(unit.getMinAddress(), page, false);
             }
         }
         index.addAddresses(page, ref, spots, false);

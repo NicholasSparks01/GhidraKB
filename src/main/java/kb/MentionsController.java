@@ -25,6 +25,7 @@ import kb.discovery.DiscoveryService;
 import kb.discovery.KnowledgeMap;
 import kb.mentions.MentionIndex;
 import kb.mentions.MentionIndexBuilder;
+import kb.mentions.MentionWatcher;
 import kb.model.KbPage;
 import kb.ui.DiscoveryPanel;
 import kb.ui.DiscoveryRenderer;
@@ -49,18 +50,15 @@ import java.util.function.BiFunction;
  * out in the background, and only again once the function, the pages or
  * the Program change).
  *
- * Work is lazy and coalesced. The index of resolved links is rebuilt only
- * when it's needed and stale -- after the pages change, or after anything in
- * the Program changes (a rename can change what a link resolves to). Cursor
- * moves update the panel at most every {@value #CURSOR_DELAY_MS} ms, Program
- * changes (which arrive in floods during auto-analysis) at most every
- * {@value #PROGRAM_CHANGE_DELAY_MS} ms, and nothing runs while the panel
- * isn't on screen.
+ * The index of resolved links comes from a {@link MentionWatcher}, which
+ * rebuilds it in the background after the pages or the Program change; the
+ * margin icons ({@link MarginIcons}) show the same index. Cursor moves update
+ * the panel at most every {@value #CURSOR_DELAY_MS} ms, and nothing runs
+ * while neither is on screen.
  */
 public class MentionsController {
 
     private static final int CURSOR_DELAY_MS = 150;
-    private static final int PROGRAM_CHANGE_DELAY_MS = 1000;
 
     private final MentionsPanel panel;
     private final DiscoveryPanel discoveryPanel;
@@ -71,16 +69,17 @@ public class MentionsController {
     private SwingWorker<?, ?> discoveryWorker;
     private String discoveryKey;
     private final Timer cursorTimer;
-    private final Timer programChangeTimer;
+    private final MentionWatcher watcher;
+    private final MarginIcons margins;
 
     private Program program;
     private List<KbPage> pages = List.of();
-    private MentionIndex index;
     private Address cursor;
     private boolean updatePending;
 
     public MentionsController(MentionsPanel.Listener listener, DiscoveryPanel.Listener discoveryListener,
-            BiFunction<Program, List<KbPage>, KnowledgeMap> knowledge) {
+            BiFunction<Program, List<KbPage>, KnowledgeMap> knowledge, MarginIcons margins) {
+        this.margins = margins;
         panel = new MentionsPanel(listener);
         discoveryPanel = new DiscoveryPanel(discoveryListener);
         this.knowledge = knowledge;
@@ -89,13 +88,30 @@ public class MentionsController {
         split.setBorder(BorderFactory.createEmptyBorder());
         root.add(split, BorderLayout.CENTER);
         cursorTimer = coalescingTimer(CURSOR_DELAY_MS);
-        programChangeTimer = coalescingTimer(PROGRAM_CHANGE_DELAY_MS);
+        watcher = new MentionWatcher(() -> panel.isShowing() || margins.isEnabled(), this::indexReady);
         panel.addHierarchyListener(e -> {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && panel.isShowing()
                     && updatePending) {
                 update();
             }
         });
+    }
+
+    /** Shows or hides the icons in the Listing's and Decompiler's margins
+     *  (Tool Options). */
+    public void setMarginIconsEnabled(boolean enabled) {
+        margins.setEnabled(enabled);
+        watcher.wake();
+    }
+
+    public void dispose() {
+        watcher.setProgram(null);
+        margins.dispose();
+    }
+
+    private void indexReady(MentionIndex index) {
+        margins.show(program, index);
+        update();
     }
 
     public JComponent getComponent() {
@@ -128,24 +144,22 @@ public class MentionsController {
         }
         program = newProgram;
         pages = List.of();
-        index = null;
         cursor = null;
+        margins.show(null, null);
+        watcher.setProgram(newProgram);
         scheduleNow();
     }
 
     /** The page list was reloaded (or a page's links may have changed). */
     public void pagesChanged(List<KbPage> newPages) {
         pages = newPages;
-        index = null;
+        watcher.setPages(newPages);
         scheduleNow();
     }
 
     /** Something in the Program changed; what links resolve to may have too. */
     public void programContentChanged() {
-        index = null;
-        if (!programChangeTimer.isRunning()) {
-            programChangeTimer.start();
-        }
+        watcher.programChanged();
     }
 
     public void locationChanged(ProgramLocation loc) {
@@ -191,13 +205,16 @@ public class MentionsController {
             return;
         }
         try {
-            if (index == null) {
-                index = MentionIndexBuilder.build(program, pages);
-            }
+            watcher.wake(); // in case it held off while nothing was on screen
+            MentionIndex index = watcher.latest();
             MentionIndexBuilder.Cursor c = MentionIndexBuilder.describe(program, cursor);
             String context = c.function() == null ? cursor.toString()
                     : c.function().getName() + " @ " + cursor;
-            panel.showMatches(context, index.find(c.address(), c.functionBody(), c.dataTypePaths()));
+            if (index == null) {
+                panel.showMessage(context, "Looking for pages that mention this\u2026");
+            } else {
+                panel.showMatches(context, index.find(c.address(), c.functionBody(), c.dataTypePaths()));
+            }
             if (discoveryEnabled) {
                 updateDiscovery(c.function());
             }
@@ -205,9 +222,9 @@ public class MentionsController {
             // A background convenience: never let a lookup failure (e.g. the
             // Program changing mid-update) surface as an error dialog.
             Msg.debug(this, "Could not update Knowledge Base mentions", e);
-            index = null;
         }
     }
+
     private void showDiscoveryMessage(String text) {
         cancelDiscovery();
         discoveryKey = null;
