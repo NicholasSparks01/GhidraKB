@@ -278,6 +278,27 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         editAction.setHelpLocation(help("Edit_Page"));
         addLocalAction(editAction);
 
+        DockingAction discardAction = new DockingAction("Discard Edits", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.onDiscardEdits();
+            }
+        };
+        discardAction.setDescription("Stop editing and put the page's text back as it was");
+        discardAction.setHelpLocation(help("Edit_Page"));
+        addLocalAction(discardAction);
+
+        DockingAction historyAction = new DockingAction("Page History", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.onShowHistory();
+            }
+        };
+        historyAction.setMenuBarData(new MenuData(new String[] { "Page History\u2026" }, null, "history"));
+        historyAction.setDescription("Compare the selected page with its earlier versions, or go back to one");
+        historyAction.setHelpLocation(help("Page_History"));
+        addLocalAction(historyAction);
+
         DockingAction renameAction = new DockingAction("Rename Page", getOwner()) {
             @Override
             public void actionPerformed(ActionContext context) {

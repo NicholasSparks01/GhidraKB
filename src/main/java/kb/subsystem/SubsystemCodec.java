@@ -26,7 +26,8 @@ import java.util.List;
  * A subsystem as the text stored in the Program: one {@code key value}
  * line per field and per member, tabs between a member's parts.
  * Backslash, tab and line breaks in a value are escaped. Lines with a key
- * this version doesn't know are skipped, so later versions can add some.
+ * this version doesn't know are kept as they are, so later versions can add
+ * some.
  */
 public final class SubsystemCodec {
 
@@ -48,6 +49,7 @@ public final class SubsystemCodec {
             out.append(m.kind() == MemberKind.FUNCTION ? "function " : "datatype ").append(escape(m.target()))
                     .append('\t').append(escape(m.name())).append('\n');
         }
+        s.unknown().forEach(l -> out.append(l).append('\n'));
         return out.toString();
     }
 
@@ -58,9 +60,13 @@ public final class SubsystemCodec {
         int color = 0;
         Position position = null;
         List<Member> members = new ArrayList<>();
+        List<String> unknown = new ArrayList<>();
         for (String line : text == null ? new String[0] : text.split("\n")) {
             int space = line.indexOf(' ');
             if (space < 0) {
+                if (!line.isEmpty()) {
+                    unknown.add(line);
+                }
                 continue;
             }
             String value = line.substring(space + 1);
@@ -75,12 +81,10 @@ public final class SubsystemCodec {
                 }
                 case "function" -> members.add(member(MemberKind.FUNCTION, value));
                 case "datatype" -> members.add(member(MemberKind.DATATYPE, value));
-                default -> {
-                    // from a later version
-                }
+                default -> unknown.add(line);
             }
         }
-        return new Subsystem(id, name, description, color, page, position, members);
+        return new Subsystem(id, name, description, color, page, position, members, unknown);
     }
 
     private static Member member(MemberKind kind, String value) {

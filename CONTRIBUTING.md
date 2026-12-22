@@ -28,6 +28,9 @@ silently corrupt or drop a user's notes:
 
 - `kb.storage.KbPageCodec` -- the on-disk page wire format (round-trip,
   legacy formats, control-char safety)
+- `kb.storage.PageHistory` -- what makes a version, undo, restoring, and pages
+  from a later format
+- `kb.api.KnowledgeBase` -- what scripts can use
 - `kb.sync.MarkdownFrontmatter` -- parsing/rendering synced-file frontmatter
 - `kb.sync.SyncPaths` -- which files in the sync folder count as pages
   (hidden folders like `.trash` are skipped)
@@ -93,6 +96,15 @@ python3 .github/scripts/install-check/install-check.py dist/<zip> dev
   controllers/services/model so it stays testable.
 - New source files get the Apache 2.0 header (copy it from any existing
   `.java` file).
+
+## What has to stay compatible
+
+- **What's stored in programs.** Older releases have to keep reading what new
+  ones write. `kb.storage.StorageFormat` says how to add something without
+  breaking that, and what to do when it can't be avoided.
+- **`kb.api`.** Scripts use it: add to it, but don't change or remove what's
+  there. The scripts in `ghidra_scripts` are compiled by Ghidra when they run, so
+  the build doesn't check them; the install check does.
 
 ## Pull requests
 

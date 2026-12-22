@@ -4,7 +4,7 @@
     install-check.py <extension zip> <version it should say> [Ghidra folder]
 
 Three separate runs of Ghidra: install the zip, write a page and save, then
-open the program again and read the page. Ghidra gets a settings folder of its
+open the program again, read the page and run the scripts that come with it. Ghidra gets a settings folder of its
 own, so nothing is installed in yours. The Ghidra folder defaults to
 $GHIDRA_INSTALL_DIR.
 """
@@ -37,9 +37,9 @@ def main():
             f'"-Dapplication.{key}={tmp / folder}"'
             for key, folder in (("settingsdir", "settings"), ("cachedir", "cache"), ("tempdir", "temp")))
 
-        def run(step, *args, program):
+        def run(step, *args, program, then=()):
             command = [str(headless), str(tmp / "project"), "Check", *program, "-noanalysis",
-                       "-scriptPath", str(HERE), "-postScript", "KbInstallCheck.java", step, *args]
+                       "-scriptPath", str(HERE), "-postScript", "KbInstallCheck.java", step, *args, *then]
             done = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding="utf-8", errors="replace", timeout=300)
             # Ghidra's exit code doesn't say whether a script failed.
@@ -47,11 +47,21 @@ def main():
                 print(done.stdout)
                 sys.exit(f"{archive.name}: \"{step}\" failed (exit code {done.returncode})")
             print(f"{archive.name}: {step} ok", flush=True)
+            return done.stdout
 
         run("install", str(archive), program=[
             "-import", str(blob), "-loader", "BinaryLoader", "-processor", "x86:LE:32:default"])
         run("write", version, program=["-process", "blob.bin"])
-        run("read", program=["-process", "blob.bin", "-readOnly"])
+        report = tmp / "report.md"
+        said = run("read", program=["-process", "blob.bin", "-readOnly"], then=[
+            "-postScript", "KnowledgeBaseExportScript.java", str(report),
+            "-postScript", "KnowledgeBaseFunctionPageScript.java"])
+        # The scripts are compiled where they run, against kb.api.
+        if (not report.exists() or "Install check" not in report.read_text(encoding="utf-8")
+                or "Put the cursor in a function first." not in said):
+            print(said)
+            sys.exit(f"{archive.name}: its scripts don't work")
+        print(f"{archive.name}: scripts ok")
 
 
 if __name__ == "__main__":

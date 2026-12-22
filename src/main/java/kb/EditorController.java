@@ -127,6 +127,12 @@ public class EditorController {
          *  commit and switch back to the rendered view. */
         void onEditorFocusLost();
 
+        /** "Discard" was pressed: put the text back as it was before editing. */
+        void onDiscardEdits();
+
+        /** "History" was pressed. */
+        void onShowHistory();
+
         /** Fired on every keystroke in the edit box with the box's current
          *  full text, for debounced autosave. */
         void onContentChanged(String newMarkdown);
@@ -167,6 +173,8 @@ public class EditorController {
     private TagsPanel tagsPanel;
     private JButton editButton;
     private JToggleButton previewButton;
+    private JButton discardButton;
+    private JButton historyButton;
     private JEditorPane viewerPane;
     private JScrollPane viewerScroll;
     private boolean dashboardShown;
@@ -448,7 +456,9 @@ public class EditorController {
         editButton.setVisible(!on);
         if (on) {
             previewButton.setVisible(false);
+            discardButton.setVisible(false);
         }
+        historyButton.setVisible(!on && !isEditing());
     }
 
     public void showEmptyState(String message) {
@@ -567,6 +577,8 @@ public class EditorController {
         editButton.setToolTipText(editing ? "Finish editing and show the rendered page"
                 : "Edit this page (or double-click it)");
         previewButton.setVisible(editing);
+        discardButton.setVisible(editing);
+        historyButton.setVisible(!editing);
         layoutEditCard();
     }
 
@@ -1024,6 +1036,8 @@ public class EditorController {
         }
         textColumn.add(javax.swing.Box.createVerticalStrut(0));
 
+        // Only the main button has a word on it: the title needs the room when
+        // the panel is narrow.
         // Header buttons never take focus: clicking "Done" must not first
         // fire the editor's focus-lost commit.
         editButton = new JButton("Edit", KbIcons.EDIT);
@@ -1037,19 +1051,39 @@ public class EditorController {
                 listener.onEditRequested();
             }
         });
-        previewButton = new JToggleButton("Preview", KbIcons.PREVIEW, previewPreference());
+        previewButton = new JToggleButton(KbIcons.PREVIEW, previewPreference());
+        previewButton.getAccessibleContext().setAccessibleName("Preview");
         previewButton.setFocusable(false);
         previewButton.putClientProperty("JButton.buttonType", "toolBarButton");
-        previewButton.setToolTipText("Show the rendered page beside the editor while you type");
+        previewButton.setToolTipText("Preview: show the rendered page beside the editor while you type");
         previewButton.addActionListener(e -> {
             savePreviewPreference(previewButton.isSelected());
             layoutEditCard();
             renderPreview();
         });
 
+        discardButton = new JButton(KbIcons.DISCARD);
+        discardButton.getAccessibleContext().setAccessibleName("Discard");
+        discardButton.setFocusable(false);
+        discardButton.putClientProperty("JButton.buttonType", "toolBarButton");
+        discardButton.setToolTipText("Discard edits: put the text back as it was. What you typed stays in the "
+                + "page's history.");
+        discardButton.addActionListener(e -> {
+            listener.onDiscardEdits();
+            focusViewer();
+        });
+        historyButton = new JButton(KbIcons.HISTORY);
+        historyButton.getAccessibleContext().setAccessibleName("History");
+        historyButton.setFocusable(false);
+        historyButton.putClientProperty("JButton.buttonType", "toolBarButton");
+        historyButton.setToolTipText("Page history: compare with earlier versions, or go back to one");
+        historyButton.addActionListener(e -> listener.onShowHistory());
+
         JPanel buttons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 2, 0));
         buttons.setOpaque(false);
         buttons.add(previewButton);
+        buttons.add(historyButton);
+        buttons.add(discardButton);
         buttons.add(editButton);
         JPanel buttonColumn = new JPanel(new BorderLayout());
         buttonColumn.setOpaque(false);

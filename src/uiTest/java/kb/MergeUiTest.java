@@ -24,6 +24,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -141,6 +142,11 @@ public class MergeUiTest {
             PageService pages = new PageService(program);
             assertEquals("Mine.", SharedProject.page(pages, "Boot").getMarkdownBody());
             assertNotNull("the rest of Bob's check-in", SharedProject.page(pages, "Another"));
+            // Whichever is kept, neither text is lost, and how it was before
+            // isn't there twice.
+            assertEquals(List.of("Boot, first version.", "Mine.", "Theirs."),
+                    pages.history(SharedProject.page(pages, "Boot").getId()).stream()
+                            .map(v -> v.page().getMarkdownBody()).sorted().toList());
         });
     }
 

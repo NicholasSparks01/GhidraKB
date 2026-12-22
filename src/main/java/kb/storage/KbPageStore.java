@@ -20,7 +20,10 @@ import ghidra.program.model.listing.Program;
 import kb.model.KbPage;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Persists {@link KbPage} objects inside the Ghidra {@link Program} itself,
@@ -71,16 +74,26 @@ import java.util.List;
  *                          contention-prone count slot; never conflicts
  *                          since it's always written as the same value)
  *   kb.page.&lt;id&gt;.body   -&gt; String, the {@link KbPageCodec} wire format
+ *   kb.page.&lt;id&gt;.*      -&gt; whatever later versions add; left alone
+ *   kb.history.&lt;id&gt;.*   -&gt; earlier versions, see {@link PageHistory}
+ *   kb.subsystem.&lt;id&gt;   -&gt; see kb.subsystem.SubsystemService
  * Each page's keys are independent of every other page's, so save()/delete()
  * only ever touch the keys belonging to the one page being changed.
+ *
+ * A page in a format this version doesn't know (see {@link StorageFormat}) is
+ * left out of loadAll(), counted by {@link #countNewer}, and never written to.
+ *
+ * Every save also records the page's history. What history there is gets read
+ * once per instance, so use a new one for each transaction.
  */
 public class KbPageStore {
 
-    private static final String OPTIONS_CATEGORY = "Knowledge Base";
+    static final String OPTIONS_CATEGORY = "Knowledge Base";
     private static final String KEY_PREFIX = "kb.page.";
     private static final String EXISTS_SUFFIX = ".exists";
 
     private final Program program;
+    private final PageHistory history;
 
     /** True if a Program option name (as carried by a PROPERTY_CHANGED
      *  event, i.e. including its category) belongs to the Knowledge Base. */
@@ -91,6 +104,7 @@ public class KbPageStore {
 
     public KbPageStore(Program program) {
         this.program = program;
+        this.history = new PageHistory(program);
     }
 
     /** Loads every page currently stored in the program. */
@@ -106,13 +120,30 @@ public class KbPageStore {
                     optionName.length() - EXISTS_SUFFIX.length());
             String prefix = KEY_PREFIX + id + ".";
 
+            String stored = options.getString(prefix + "body", "");
+            if (StorageFormat.isNewer(stored)) {
+                continue;
+            }
             KbPage page = new KbPage();
             page.setId(id);
-            KbPageCodec.decode(page, options.getString(prefix + "body", ""));
+            KbPageCodec.decode(page, stored);
             KbPageCodec.extractReferences(page);
             pages.add(page);
         }
         return pages;
+    }
+
+    /** How many pages a later GhidraKB saved in a way this one can't read. */
+    public int countNewer() {
+        Options options = program.getOptions(OPTIONS_CATEGORY);
+        int count = 0;
+        for (String name : options.getOptionNames()) {
+            if (name.startsWith(KEY_PREFIX) && name.endsWith(".body")
+                    && StorageFormat.isNewer(options.getString(name, ""))) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**
@@ -128,31 +159,51 @@ public class KbPageStore {
      * change participates normally in undo/redo and versioning.
      */
     public void save(KbPage page) {
+        save(page, null);
+    }
+
+    /** @param session the editing session it's part of, for its history (see
+     *         {@link PageHistory}); null for a change on its own */
+    public void save(KbPage page, String session) {
         Options options = program.getOptions(OPTIONS_CATEGORY);
         String prefix = KEY_PREFIX + page.getId() + ".";
+        String stored = options.getString(prefix + "body", null);
+        if (StorageFormat.isNewer(stored)) {
+            throw new IllegalStateException("The page \u201c" + page.getTitle()
+                    + "\u201d was saved by a newer GhidraKB. Update GhidraKB to change it.");
+        }
+        if (stored != null) {
+            KbPage before = new KbPage();
+            before.setId(page.getId());
+            KbPageCodec.decode(before, stored);
+            history.record(before, page, session);
+        }
 
         options.setBoolean(prefix + "exists", true);
         options.setString(prefix + "body", KbPageCodec.encode(page));
     }
 
-    /** Deletes a page by id. Only removes this page's own keys -- never
-     *  touches any other page's data. Does NOT recursively delete children
+    /** Deletes a page by id, and its history. Only removes this page's own
+     *  keys -- never touches any other page's data. Does NOT recursively delete children
      *  -- callers should re-parent or delete children explicitly so users
      *  don't lose data by surprise. */
     public void delete(String pageId) {
-        Options options = program.getOptions(OPTIONS_CATEGORY);
-        String prefix = KEY_PREFIX + pageId + ".";
+        deleteAll(List.of(pageId));
+    }
 
-        options.removeOption(prefix + "exists");
-        options.removeOption(prefix + "body");
-        // Legacy keys from older versions of this plugin that stored each
-        // field separately -- removed defensively so upgraded programs
-        // don't accumulate orphaned options when their pages are deleted.
-        options.removeOption(prefix + "title");
-        options.removeOption(prefix + "parentId");
-        options.removeOption(prefix + "sortOrder");
-        options.removeOption(prefix + "createdAt");
-        options.removeOption(prefix + "lastModifiedAt");
-        options.removeOption(prefix + "lastModifiedBy");
+    public void deleteAll(Collection<String> pageIds) {
+        Options options = program.getOptions(OPTIONS_CATEGORY);
+        Set<String> doomed = new HashSet<>(pageIds);
+        doomed.forEach(history::delete);
+
+        // All of them: also those a later version added, and those of early
+        // versions, which stored each field separately.
+        for (String name : options.getOptionNames()) {
+            int end = name.lastIndexOf('.');
+            if (name.startsWith(KEY_PREFIX) && end > KEY_PREFIX.length()
+                    && doomed.contains(name.substring(KEY_PREFIX.length(), end))) {
+                options.removeOption(name);
+            }
+        }
     }
 }

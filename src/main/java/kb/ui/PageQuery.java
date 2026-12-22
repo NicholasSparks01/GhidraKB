@@ -68,6 +68,15 @@ public record PageQuery(List<String> tags, String text) {
         return tags.isEmpty() && text.isEmpty();
     }
 
+    /** True if a page with this title, text and tags is what's asked for. */
+    public boolean matches(String title, String body, List<String> pageTags) {
+        return matchesTags(pageTags) && (contains(title) || contains(body) || pageTags.stream().anyMatch(this::contains));
+    }
+
+    private boolean contains(String s) {
+        return text.isEmpty() || s != null && s.toLowerCase(Locale.ROOT).contains(text);
+    }
+
     /** True if the page has every tag term (case-insensitively). */
     public boolean matchesTags(List<String> pageTags) {
         for (String wanted : tags) {

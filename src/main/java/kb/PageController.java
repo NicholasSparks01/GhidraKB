@@ -41,6 +41,8 @@ import kb.storage.CurrentUser;
 import kb.storage.KbLinkResolver;
 import kb.storage.KbPageCodec;
 import kb.storage.KbPageStore;
+import kb.storage.PageHistory;
+import kb.storage.PageHistory.Version;
 import kb.storage.LinkChecker;
 import kb.links.LinkCompletion;
 import kb.links.LinkRewriter;
@@ -50,6 +52,7 @@ import kb.subsystem.SubsystemService;
 import kb.sync.ExternalPage;
 import kb.sync.MarkdownSyncEngine;
 import kb.ui.ExportDialog;
+import kb.ui.HistoryDialog;
 import kb.ui.KbPageTransferHandler;
 import kb.ui.MentionsPanel;
 import kb.ui.StatusBar;
@@ -179,6 +182,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     }
     private boolean dirty;
 
+    // The current editing session: what its autosaves are recorded under in the
+    // page's history, and the page as it was (what Discard goes back to).
+    private String editSession;
+    private KbPage beforeEditing;
+
     // Reloads the panel when the Program's Knowledge Base data changes
     // underneath it: undo/redo, merges, scripts, or any other writer.
     private final DomainObjectListener programListener = this::onProgramChanged;
@@ -307,6 +315,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             // Save any typing first, so the rewrite applies to it and the
             // editor then shows the rewritten text (see onPageSelected).
             persistNow();
+            if (beforeEditing != null) {
+                beforeEditing.setMarkdownBody(LinkRewriter.rewrite(beforeEditing.getMarkdownBody(), retargets));
+            }
             new SubsystemService(program).retarget(retargets);
             if (new PageService(program).retargetLinks(retargets, CurrentUser.get()) > 0) {
                 refresh();
@@ -456,6 +467,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             graphs.pagesChanged();
         }
         statusBar.setPageCount(allPages.size());
+        statusBar.setNewerPages(new PageService(program).countNewer());
         statusBar.setSyncFolder(syncService.isConfigured() ? syncService.getFolderPath() : null);
 
         boolean selectedStillThere = previouslySelectedId != null
@@ -749,7 +761,56 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         }
         closeEditor();
         dirty = false;
+        editSession = PageHistory.newSession();
+        beforeEditing = new KbPage();
+        KbPageCodec.decode(beforeEditing, KbPageCodec.encode(selected));
         editorController.enterEditMode(selected);
+    }
+
+    /** Stops editing and puts the text back as it was. What was typed stays in
+     *  the page's history, and Edit -> Undo brings it back too. */
+    @Override
+    public void onDiscardEdits() {
+        String id = editorController.getEditingPageId();
+        KbPage before = beforeEditing;
+        if (id == null || before == null || program == null) {
+            return;
+        }
+        closeEditor();
+        KbPage page = findPage(id);
+        if (page != null && !before.getMarkdownBody().equals(page.getMarkdownBody())) {
+            new PageService(program).discardEdits(page, before);
+            tool.setStatusInfo("Edits discarded. They're still in the page's history.");
+        }
+        refresh();
+    }
+
+    /** Shows the selected page's earlier versions, and goes back to one if
+     *  asked to. */
+    @Override
+    public void onShowHistory() {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null || program == null) {
+            Msg.showInfo(this, dialogParent, "Knowledge Base", "Select a page first.");
+            return;
+        }
+        if (closeEditor()) {
+            refresh();
+        }
+        Program p = program;
+        PageService pages = new PageService(p);
+        KbPage page = findPage(selected.getId());
+        if (page == null) {
+            return;
+        }
+        Version version = HistoryDialog.show(dialogParent, page, pages.history(page.getId()));
+        page = findPage(selected.getId()); // it may have changed meanwhile
+        if (version == null || page == null || p != program || p.isClosed()) {
+            return;
+        }
+        pages.restore(page, version, CurrentUser.get());
+        refresh();
+        treeController.selectPage(page.getId());
     }
 
     // ----------------------------------------------------------------
@@ -1271,7 +1332,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (text.equals(page.getMarkdownBody())) {
             return false; // e.g. typed and then undid it -- nothing to stamp
         }
-        new PageService(program).saveBody(page, text, CurrentUser.get());
+        new PageService(program).saveBody(page, text, CurrentUser.get(), editSession);
         return true;
     }
 
@@ -1291,6 +1352,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
                     "Could not save the page you were editing.", e);
         }
         editorController.exitEditMode();
+        editSession = null;
+        beforeEditing = null;
         return saved;
     }
 

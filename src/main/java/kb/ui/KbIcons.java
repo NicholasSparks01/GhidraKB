@@ -94,6 +94,23 @@ public final class KbIcons {
         g.draw(p);
     });
 
+    /** Page history (a clock). */
+    public static final Icon HISTORY = new Painted(16, (g, c) -> {
+        g.setColor(KbTheme.foreground());
+        g.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.drawOval(2, 2, 11, 11);
+        g.drawLine(8, 5, 8, 8);
+        g.drawLine(8, 8, 10, 9);
+    });
+
+    /** Discard edits (a cross). */
+    public static final Icon DISCARD = new Painted(16, (g, c) -> {
+        g.setColor(KbTheme.foreground());
+        g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.drawLine(4, 4, 12, 12);
+        g.drawLine(12, 4, 4, 12);
+    });
+
     /** Side-by-side preview (two panes). */
     public static final Icon PREVIEW = new Painted(16, (g, c) -> {
         g.setColor(KbTheme.foreground());

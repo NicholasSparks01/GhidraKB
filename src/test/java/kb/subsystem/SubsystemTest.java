@@ -78,7 +78,11 @@ public class SubsystemTest {
                 List.of(new Member(MemberKind.FUNCTION, "base+1a40", "ns::operator new"),
                         new Member(MemberKind.DATATYPE, "/net/Odd name\\n", "Odd name\\n")));
         assertEquals(s, SubsystemCodec.decode("id", SubsystemCodec.encode(s)));
-        assertEquals(s, SubsystemCodec.decode("id", SubsystemCodec.encode(s) + "later 1\nodd\n"));
+        String later = SubsystemCodec.encode(s) + "later 1\nodd\n";
+        assertEquals(s.members(), SubsystemCodec.decode("id", later).members());
+        assertEquals("what a later version added is kept through a change", later.replace("Net ", "Not "),
+                SubsystemCodec.encode(SubsystemCodec.decode("id", later).withDetails("Not \\ TLS",
+                        s.description(), s.color())));
         assertEquals("", SubsystemCodec.decode("id", "").name());
     }
 

@@ -19,6 +19,7 @@ import ghidra.framework.options.Options;
 import ghidra.program.model.listing.Program;
 import kb.links.LinkRewriter;
 import kb.model.KbReference;
+import kb.storage.StorageFormat;
 import kb.storage.Transactions;
 import kb.subsystem.Subsystem.Member;
 import kb.subsystem.Subsystem.MemberKind;
@@ -51,8 +52,9 @@ public final class SubsystemService {
         Options options = program.getOptions(OPTIONS_CATEGORY);
         List<Subsystem> result = new ArrayList<>();
         for (String key : options.getOptionNames()) {
-            if (key.startsWith(KEY_PREFIX)) {
-                result.add(SubsystemCodec.decode(key.substring(KEY_PREFIX.length()), options.getString(key, "")));
+            String text = key.startsWith(KEY_PREFIX) ? options.getString(key, "") : null;
+            if (text != null && !StorageFormat.isNewer(text)) {
+                result.add(SubsystemCodec.decode(key.substring(KEY_PREFIX.length()), text));
             }
         }
         result.sort(Comparator.comparing(Subsystem::name, String.CASE_INSENSITIVE_ORDER)
@@ -63,9 +65,8 @@ public final class SubsystemService {
     public Subsystem load(String id) {
         Options options = program.getOptions(OPTIONS_CATEGORY);
         // Asking for an option that isn't there would make Ghidra list it.
-        return options.contains(KEY_PREFIX + id)
-                ? SubsystemCodec.decode(id, options.getString(KEY_PREFIX + id, ""))
-                : null;
+        String text = options.contains(KEY_PREFIX + id) ? options.getString(KEY_PREFIX + id, "") : null;
+        return text == null || StorageFormat.isNewer(text) ? null : SubsystemCodec.decode(id, text);
     }
 
     public void create(Subsystem s) {

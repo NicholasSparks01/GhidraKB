@@ -22,7 +22,7 @@ gets another label; a new GhidraKB release is only needed if something broke.
 | Version | Work | Done when |
 |---|---|---|
 | **0.10** One build (released) | Single build, labelled copies, GhidraKB's own version shown in the panel | The same file passes on all supported versions |
-| **0.11** Release safety | [Testing and CI](#testing-and-ci), below | A broken zip, upgrade or panel can't be released |
+| **0.11** Release safety (released) | [Testing and CI](#testing-and-ci), below | A broken zip, upgrade or panel can't be released |
 | **0.12** Stable base | Storage version marker, page history, scripting API | Older sample programs open with nothing lost |
 | **0.13** MCP: read | Server, setup screen, read tools | MCP's conformance tests pass, and it works in Claude Code and one other client |
 | **0.14** MCP: propose | Proposals and the review inbox | Nothing an agent writes takes effect without approval |
@@ -82,9 +82,9 @@ closing Ghidra.
 
 **Scripting API.** The same functions for Ghidra scripts and headless use.
 
-**Storage version marker.** Pages don't record which format they're in. It has to
-come before 1.0: without it, a field added later would show up in older versions
-as part of the page's text.
+**Storage version marker.** From 0.12 on, GhidraKB recognizes pages stored in a
+later format, leaves them as they are and says so. It has to come before 1.0:
+older versions would show them as garbled text.
 
 ## Presentation
 
