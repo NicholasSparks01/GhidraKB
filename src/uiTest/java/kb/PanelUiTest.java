@@ -22,6 +22,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Component;
+import java.awt.event.FocusEvent;
+import java.awt.event.FocusListener;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
@@ -138,6 +140,38 @@ public class PanelUiTest {
         program = ghidra.open(file);
         KbPage again = page("Crypto");
         assertEquals("AES keys are in **flash**.", again.getMarkdownBody().trim());
+    }
+
+    /** As a dialog closes, Ghidra may give the focus back to another panel,
+     *  just after the editor got it. That mustn't close the editor again. */
+    @Test
+    public void onlyThePersonLeavesTheEditor() throws Exception {
+        select(net);
+        ghidra.run("Edit Page");
+        JTextArea area = (JTextArea) GhidraSession.field(ghidra.editor(), "editorArea");
+        GhidraSession.ui(() -> {
+            loseFocus(area);
+            assertTrue("still open", ghidra.editor().isEditing());
+        });
+        type("Kept. ");
+        GhidraSession.ui(() -> {
+            // A click somewhere else
+            Component elsewhere = SwingUtilities.getWindowAncestor(area);
+            elsewhere.dispatchEvent(new MouseEvent(elsewhere, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(),
+                    0, 1, 1, 1, false, MouseEvent.BUTTON1));
+            loseFocus(area);
+            assertFalse("closed", ghidra.editor().isEditing());
+        });
+        GhidraSession.until("it's saved", () -> page("Net").getMarkdownBody().contains("Kept."));
+    }
+
+    private static void loseFocus(JTextArea area) {
+        FocusEvent lost = new FocusEvent(area, FocusEvent.FOCUS_LOST, false, null);
+        for (FocusListener l : area.getFocusListeners()) {
+            if (l.getClass().getName().startsWith("kb.")) {
+                l.focusLost(lost);
+            }
+        }
     }
 
     @Test

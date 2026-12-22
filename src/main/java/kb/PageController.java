@@ -733,6 +733,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     public void toggleEditMode() {
         if (editorController.isEditing()) {
             onEditorFocusLost();
+            editorController.focusViewer();
         } else {
             enterEditMode();
         }

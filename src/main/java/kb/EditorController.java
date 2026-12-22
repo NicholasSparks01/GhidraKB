@@ -52,12 +52,16 @@ import kb.model.TaskLists;
 import kb.model.PageStatus;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultCaret;
+import java.awt.AWTEvent;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.Point;
@@ -511,18 +515,49 @@ public class EditorController {
         showCard(EDIT_CARD);
         updateEditControls();
         renderPreview();
+        holdFocus();
         editorArea.requestFocusInWindow();
+    }
+
+    /** Set from the editor opening until a key or mouse button is pressed.
+     *  Losing the focus before that is nobody leaving the editor: as a dialog
+     *  closes, Ghidra may give the focus back to the panel that had it. */
+    private AWTEventListener untouched;
+
+    private void holdFocus() {
+        letGoOfFocus();
+        untouched = e -> {
+            if (e.getID() == MouseEvent.MOUSE_PRESSED || e.getID() == KeyEvent.KEY_PRESSED) {
+                letGoOfFocus();
+            }
+        };
+        Toolkit.getDefaultToolkit().addAWTEventListener(untouched,
+                AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK);
+    }
+
+    private void letGoOfFocus() {
+        if (untouched != null) {
+            Toolkit.getDefaultToolkit().removeAWTEventListener(untouched);
+            untouched = null;
+        }
     }
 
     /** Closes the editor without saving anything; the caller flushes first.
      *  The text is cleared so nothing from this session can later be read
      *  back by {@link #getEditedText} and saved onto another page. */
     public void exitEditMode() {
+        letGoOfFocus();
         editingPageId = null;
         setEditorText("");
         previewTimer.stop();
         showCard(VIEW_CARD);
         updateEditControls();
+    }
+
+    /** Moves the focus to the page shown. After the editor closes, it would
+     *  otherwise go to some other panel of Ghidra's. */
+    public void focusViewer() {
+        viewerPane.requestFocusInWindow();
     }
 
     private void updateEditControls() {
@@ -997,6 +1032,7 @@ public class EditorController {
         editButton.addActionListener(e -> {
             if (isEditing()) {
                 listener.onEditorFocusLost();
+                focusViewer();
             } else {
                 listener.onEditRequested();
             }
@@ -1073,7 +1109,12 @@ public class EditorController {
         editorArea.addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent e) {
-                if (!e.isTemporary() && isEditing()) {
+                if (e.isTemporary() || !isEditing()) {
+                    return;
+                }
+                if (untouched != null && editorArea.isShowing()) {
+                    editorArea.requestFocusInWindow();
+                } else {
                     listener.onEditorFocusLost();
                 }
             }
