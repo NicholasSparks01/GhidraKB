@@ -127,11 +127,15 @@ public class MarkdownRenderer {
         return buildPage(content);
     }
 
+    /** Quotes nested deeper than this are drawn as if they weren't: each level
+     *  is a call inside a call, and nobody means hundreds of them. */
+    private static final int DEEPEST_QUOTE = 20;
+
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s+(.*?)(\\s+#+)?\\s*$");
     private static final Pattern LIST_ITEM = Pattern.compile("^([ \\t]*)([-*+]|(\\d{1,9})[.)])\\s+(.*)$");
     private static final Pattern TASK = Pattern.compile("^\\[([ xX])\\]\\s+(.*)$");
     private static final Pattern RULE = Pattern.compile("^(-{3,}|\\*{3,}|_{3,})$");
-    private static final Pattern TABLE_SEPARATOR = Pattern.compile("^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*$");
+    private static final Pattern SEPARATOR_CELL = Pattern.compile("\\s*:?-+:?\\s*");
     private static final Pattern MD_LINK =
             Pattern.compile("\\[([^\\[\\]]+)\\]\\(((?:https?://|mailto:)[^)\\s]+)\\)");
 
@@ -140,12 +144,30 @@ public class MarkdownRenderer {
     }
 
     private String renderBody(String markdown) {
-        return renderBody(markdown, 0);
+        return renderBody(markdown, 0, 0);
+    }
+
+    /** The line under a table's header: "| --- | :-: |". */
+    private static boolean isTableSeparator(String line) {
+        String cells = line.strip();
+        if (cells.startsWith("|")) {
+            cells = cells.substring(1);
+        }
+        if (cells.endsWith("|")) {
+            cells = cells.substring(0, cells.length() - 1);
+        }
+        for (String cell : cells.split("\\|", -1)) {
+            if (!SEPARATOR_CELL.matcher(cell).matches()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Renders markdown whose first line is line {@code lineOffset} of the
-     *  page (so task boxes inside quotes still name their source line). */
-    private String renderBody(String markdown, int lineOffset) {
+     *  page (so task boxes inside quotes still name their source line), and
+     *  which is inside this many quotes. */
+    private String renderBody(String markdown, int lineOffset, int quotes) {
         StringBuilder html = new StringBuilder();
         String[] lines = markdown.split("\n", -1);
 
@@ -214,10 +236,10 @@ public class MarkdownRenderer {
                 // markdown in its own right (lists, code, nested quotes).
                 int start = i;
                 List<String> inner = new ArrayList<>();
-                inner.add(unquote(line));
+                inner.add(unquote(line, quotes));
                 while (i + 1 < lines.length && lines[i + 1].trim().startsWith(">")) {
                     i++;
-                    inner.add(unquote(lines[i]));
+                    inner.add(unquote(lines[i], quotes));
                 }
                 Callouts.Header callout = Callouts.parse(inner.get(0));
                 if (callout != null) {
@@ -227,17 +249,17 @@ public class MarkdownRenderer {
                             .append(kind).append("'>").append(callout.kind().glyph()).append("&nbsp; ")
                             .append(inline(callout.title())).append("</div>");
                     if (!body.isBlank()) {
-                        html.append(renderBody(body, lineOffset + start + 1));
+                        html.append(renderBody(body, lineOffset + start + 1, quotes + 1));
                     }
                     html.append("</div>");
                 } else {
-                    html.append("<blockquote>").append(renderBody(String.join("\n", inner), lineOffset + start))
+                    html.append("<blockquote>").append(renderBody(String.join("\n", inner), lineOffset + start, quotes + 1))
                             .append("</blockquote>");
                 }
                 continue;
             }
             if (line.indexOf('|') >= 0 && i + 1 < lines.length && lines[i + 1].indexOf('|') >= 0
-                    && TABLE_SEPARATOR.matcher(lines[i + 1]).matches()) {
+                    && isTableSeparator(lines[i + 1])) {
                 inParagraph = closeParagraph(html, inParagraph);
                 closeLists(html, lists, -1);
                 i = renderTable(html, lines, i);
@@ -286,8 +308,16 @@ public class MarkdownRenderer {
         return html.toString();
     }
 
-    /** A quote line without its first "&gt;" (and the space after it). */
-    private static String unquote(String line) {
+    /** A quote line without its first "&gt;" (and the space after it), or
+     *  without any if it's too deep to draw more quotes inside. */
+    private static String unquote(String line, int quotes) {
+        if (quotes >= DEEPEST_QUOTE) {
+            int i = 0;
+            while (i < line.length() && (line.charAt(i) == '>' || Character.isWhitespace(line.charAt(i)))) {
+                i++;
+            }
+            return line.substring(i);
+        }
         String s = line.stripLeading().substring(1);
         return s.startsWith(" ") ? s.substring(1) : s;
     }
