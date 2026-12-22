@@ -181,6 +181,26 @@ public class PanelUiTest {
         GhidraSession.until("its own new name", () -> text().contains("bump(") && !text().contains("add_five"));
     }
 
+    /** Embeds are read in the background, so a page can be drawn again at any
+     *  moment: also while someone is scrolling. */
+    @Test
+    public void scrollingWhileAPageIsDrawnAgainIsKept() throws Exception {
+        select(boot);
+        GhidraSession.until("embeds are read", () -> text().contains("log_msg(") && text().contains("ADD"));
+        Thread.sleep(500);
+        JScrollBar bar = ((JScrollPane) GhidraSession.field(ghidra.editor(), "viewerScroll")).getVerticalScrollBar();
+        GhidraSession.ui(() -> bar.setValue(40));
+        GhidraSession.ui(() -> {
+            ghidra.editor().embedsChanged();
+            bar.setValue(100);
+        });
+        Thread.sleep(300);
+        GhidraSession.ui(() -> assertEquals("where they scrolled to", 100, bar.getValue()));
+        GhidraSession.ui(() -> ghidra.editor().embedsChanged());
+        Thread.sleep(300);
+        GhidraSession.ui(() -> assertEquals("and drawing it again keeps that", 100, bar.getValue()));
+    }
+
     @Test
     public void aLinkGoesToTheListing() throws Exception {
         select(boot);
