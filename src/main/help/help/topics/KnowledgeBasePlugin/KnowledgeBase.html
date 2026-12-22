@@ -116,6 +116,28 @@
     <P>In the editor, Ctrl+B and Ctrl+I bold and italicize the selection, and Ctrl+K opens the
     <B>Insert Reference</B> menu.</P>
 
+    <H3><A name="Embeds"></A>Live embeds</H3>
+
+    <P>An embed shows a piece of the program in the page itself. Write it on a line of its own, or
+    pick one from the editor's right-click menu:</P>
+
+    <TABLE border="1" cellpadding="4">
+      <TR><TH>Write</TH><TH>Shows</TH></TR>
+      <TR><TD><CODE>![[decompile:FUN_00401000]]</CODE></TD><TD>The function's C code</TD></TR>
+      <TR><TD><CODE>![[disasm:FUN_00401000]]</CODE></TD><TD>The function's instructions</TD></TR>
+      <TR><TD><CODE>![[disasm:00401000]]</CODE></TD><TD>16 instructions from that address</TD></TR>
+      <TR><TD><CODE>![[struct:/Boot/FwHeader]]</CODE></TD>
+          <TD>The type's fields, or an enum's values</TD></TR>
+    </TABLE>
+
+    <P>Inside a <CODE>```</CODE> block, an embed on its own line is replaced by its text. At most
+    200 lines are shown; add a number to change that, as in
+    <CODE>![[disasm:00401000|40]]</CODE>. Only the embed itself is stored: what it shows is read
+    from the program in the background and follows it as you rename, retype and comment. Embeds
+    count as links, so they follow renames and appear under
+    <A href="#Mentioned_Here">Mentioned here</A>. Turn them into plain links under
+    <A href="#Options">Options</A>.</P>
+
     <H3><A name="Diagrams"></A>Diagrams</H3>
 
     <P>A <CODE>```mermaid</CODE> block holding a Mermaid <B>flowchart</B> (<CODE>graph</CODE> or
@@ -255,6 +277,8 @@
       dashboard, the functions most worth documenting next.</LI>
       <LI><B>Render Mermaid Diagrams</B> &ndash; draw <CODE>```mermaid</CODE> blocks as
       diagrams.</LI>
+      <LI><B>Live Embeds</B> &ndash; show what <A href="#Embeds">embeds</A> name in the page; off,
+      they're plain links.</LI>
     </UL>
 
     <H2><A name="Keys"></A>Key Bindings</H2>

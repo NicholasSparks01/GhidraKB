@@ -32,6 +32,7 @@ public final class KbOptions implements OptionsChangeListener {
     public static final String STATUSES = "Page Statuses";
     public static final String DISCOVERY = "Knowledge Discovery";
     public static final String MERMAID = "Render Mermaid Diagrams";
+    public static final String EMBEDS = "Live Embeds";
 
     private final PluginTool tool;
     private final ToolOptions options;
@@ -40,6 +41,7 @@ public final class KbOptions implements OptionsChangeListener {
     private PageStatus.Workflow workflow;
     private boolean discovery;
     private boolean mermaid;
+    private boolean embeds;
 
     public KbOptions(PluginTool tool, Runnable onChange) {
         this.tool = tool;
@@ -55,6 +57,9 @@ public final class KbOptions implements OptionsChangeListener {
                         + "dashboard, the functions most worth documenting next.");
         options.registerOption(MERMAID, true, help,
                 "Draw ```mermaid code blocks (flowcharts and sequence diagrams) as diagrams.");
+        options.registerOption(EMBEDS, true, help,
+                "Show what ![[decompile:...]], ![[disasm:...]] and ![[struct:...]] name in the page, read from "
+                        + "the program and kept up to date. Off, they're shown as links.");
         read();
         options.addOptionsChangeListener(this);
     }
@@ -63,6 +68,7 @@ public final class KbOptions implements OptionsChangeListener {
         workflow = PageStatus.Workflow.parse(options.getString(STATUSES, PageStatus.Workflow.DEFAULT));
         discovery = options.getBoolean(DISCOVERY, true);
         mermaid = options.getBoolean(MERMAID, true);
+        embeds = options.getBoolean(EMBEDS, true);
     }
 
     @Override
@@ -77,6 +83,10 @@ public final class KbOptions implements OptionsChangeListener {
 
     public boolean discoveryEnabled() {
         return discovery;
+    }
+
+    public boolean embedsEnabled() {
+        return embeds;
     }
 
     public boolean mermaidEnabled() {

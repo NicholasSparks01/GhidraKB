@@ -18,10 +18,8 @@ package kb.links;
 import kb.model.KbReference;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Rewrites kb-link targets inside page markdown -- the text half of keeping
@@ -30,10 +28,6 @@ import java.util.regex.Pattern;
  * it are kept byte for byte. Pure, so it's unit tested directly.
  */
 public final class LinkRewriter {
-
-    // Same shape the page codec parses links with.
-    private static final Pattern KB_LINK =
-            Pattern.compile("\\[\\[(\\w+):([^|\\]]+)(\\|[^\\]]+)?]]");
 
     /** One change to apply: links of this type whose target maps to a
      *  non-null value get that value as their new target. */
@@ -64,11 +58,11 @@ public final class LinkRewriter {
         if (markdown == null || markdown.isEmpty() || retargets.isEmpty()) {
             return markdown;
         }
-        Matcher m = KB_LINK.matcher(markdown);
+        Matcher m = KbReference.LINK.matcher(markdown);
         StringBuilder out = null;
         int last = 0;
         while (m.find()) {
-            KbReference.Type type = typeOf(m.group(1));
+            KbReference.Type type = KbReference.typeOf(m.group(1), m.group(2));
             if (type == null) {
                 continue;
             }
@@ -102,13 +96,5 @@ public final class LinkRewriter {
     private static boolean isSafeTarget(String target) {
         return !target.isBlank() && target.indexOf('|') < 0 && target.indexOf(']') < 0
                 && target.indexOf('\n') < 0;
-    }
-
-    private static KbReference.Type typeOf(String tag) {
-        try {
-            return KbReference.Type.valueOf(tag.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
     }
 }

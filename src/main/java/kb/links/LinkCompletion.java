@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * The text logic behind {@code [[} completion in the page editor: working
@@ -47,6 +48,9 @@ public final class LinkCompletion {
      */
     public record Context(KbReference.Type type, String query, int replaceStart, int replaceEnd) {
     }
+
+    /** Link types that only make sense as embeds. */
+    static final Set<String> EMBED_TAGS = Set.of("decompile", "disasm", "struct");
 
     /** A suggestion: matched on {@code key}, inserts {@code insert}, and
      *  shows {@code detail} beside it (e.g. an address). */
@@ -81,7 +85,7 @@ public final class LinkCompletion {
             }
             return new Context(null, typed, open + 2, caret);
         }
-        KbReference.Type type = typeOf(typed.substring(0, colon));
+        KbReference.Type type = KbReference.typeOf(typed.substring(0, colon), typed.substring(colon + 1));
         if (type == null) {
             return null;
         }
@@ -112,12 +116,19 @@ public final class LinkCompletion {
     public static Edit accept(String text, Context ctx, String insert) {
         if (ctx.type() == null) {
             String replacement = insert.toLowerCase(Locale.ROOT) + ":";
+            int start = ctx.replaceStart();
             int end = ctx.replaceEnd();
+            if (EMBED_TAGS.contains(insert.toLowerCase(Locale.ROOT))
+                    && (start < 3 || text.charAt(start - 3) != '!')) {
+                // An embed is written ![[...]]: put the "!" in too.
+                replacement = "![[" + replacement;
+                start -= 2;
+            }
             // Replacing "fun" in "[[fun:..." keeps the existing colon.
             if (end < text.length() && text.charAt(end) == ':') {
                 end++;
             }
-            return new Edit(ctx.replaceStart(), end, replacement, ctx.replaceStart() + replacement.length(), true);
+            return new Edit(start, end, replacement, start + replacement.length(), true);
         }
         int end = ctx.replaceEnd();
         if (text.startsWith("]]", end)) {
@@ -194,13 +205,5 @@ public final class LinkCompletion {
         char prev = key.charAt(i - 1);
         return "_:/. -".indexOf(prev) >= 0
                 || (Character.isLowerCase(prev) && Character.isUpperCase(key.charAt(i)));
-    }
-
-    private static KbReference.Type typeOf(String tag) {
-        try {
-            return KbReference.Type.valueOf(tag.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
     }
 }

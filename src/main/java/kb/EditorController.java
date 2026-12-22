@@ -17,6 +17,8 @@ package kb;
 
 import ghidra.util.Msg;
 import kb.model.KbPage;
+import kb.embed.Embed;
+import kb.embed.EmbedContent;
 import kb.model.KbReference;
 import kb.model.PageLinks;
 import kb.links.LinkCompletion;
@@ -126,6 +128,10 @@ public class EditorController {
          *  pages, or null when no program is open (nothing shown broken). */
         LinkChecker newLinkChecker(List<KbPage> allPages);
 
+        /** What an embed shows, or a placeholder until that's been read
+         *  (then {@link EditorController#embedsChanged} is called). */
+        EmbedContent readEmbed(Embed embed);
+
         /** [[ completion: suggestions for a link type's target, or (type
          *  null) for the type itself. Empty when no program is open. */
         List<LinkCompletion.Candidate> suggestLinks(KbReference.Type type, String query, int limit);
@@ -182,6 +188,10 @@ public class EditorController {
     private List<KbPage> shownAllPages = List.of();
     private LinkChecker linkChecker;
     private Set<String> shownBrokenLinks = Set.of();
+    // The embeds drawn in the page and in the preview, last time each was.
+    private final Set<Embed> viewerEmbeds = new LinkedHashSet<>();
+    private final Set<Embed> previewEmbeds = new LinkedHashSet<>();
+    private boolean embedsEnabled = true;
 
     public EditorController(Listener listener) {
         this.listener = listener;
@@ -203,11 +213,15 @@ public class EditorController {
         tagsPanel.setKnownTags(allTags(allPages));
         tagsPanel.setTags(page.getTags(), true);
         setHeaderVisible(true);
+        boolean again = shownMessage == null && shownPage != null && shownPage.getId().equals(page.getId());
         shownMessage = null;
         shownPage = page;
         shownAllPages = allPages;
-        renderViewer();
-        viewerPane.setCaretPosition(0);
+        if (again) {
+            renderViewerInPlace(); // a refresh: don't lose the reader's place
+        } else {
+            renderViewerAt(new Point(0, 0));
+        }
         if (isEditing() && page.getId().equals(editingPageId)) {
             return;
         }
@@ -243,8 +257,77 @@ public class EditorController {
     private void renderViewer() {
         linkChecker = listener.newLinkChecker(shownAllPages);
         shownBrokenLinks = brokenLinks(shownPage, linkChecker);
+        collectEmbedsIn(viewerEmbeds);
         viewerPane.setText(renderer.render(shownPage.getMarkdownBody(),
                 buildBacklinksHtml(shownPage, shownAllPages), linkChecker));
+    }
+
+    /** Where to scroll to once the new text is laid out. Setting the text
+     *  moves the view (to the top, then to the caret), so a second render
+     *  before then must not take the position for the reader's. */
+    private Point scrollTo;
+
+    private void renderViewerInPlace() {
+        renderViewerAt(scrollTo != null ? scrollTo : viewerScroll.getViewport().getViewPosition());
+    }
+
+    private void renderViewerAt(Point position) {
+        boolean queued = scrollTo != null;
+        scrollTo = position;
+        renderViewer();
+        viewerPane.setCaretPosition(0);
+        if (!queued) {
+            // Twice over: the caret scrolls itself into view in an event of
+            // its own, queued by the lines above.
+            javax.swing.SwingUtilities.invokeLater(() -> javax.swing.SwingUtilities.invokeLater(() -> {
+                viewerScroll.getViewport().setViewPosition(scrollTo);
+                scrollTo = null;
+            }));
+        }
+    }
+
+    private void collectEmbedsIn(Set<Embed> drawn) {
+        drawn.clear();
+        renderer.setEmbeds(!embedsEnabled ? null : embed -> {
+            drawn.add(embed);
+            return listener.readEmbed(embed);
+        });
+    }
+
+    /** Whether embeds show what they name in place (Tool Options), or are
+     *  just links; re-renders. */
+    public void setEmbedsEnabled(boolean enabled) {
+        if (enabled != embedsEnabled) {
+            embedsEnabled = enabled;
+            viewerEmbeds.clear();
+            previewEmbeds.clear();
+            if (shownPage != null) {
+                renderViewerInPlace();
+                renderPreview();
+            }
+        }
+    }
+
+    /** The embeds on show now. */
+    public Set<Embed> shownEmbeds() {
+        Set<Embed> all = new LinkedHashSet<>();
+        if (shownPage != null) {
+            all.addAll(viewerEmbeds);
+            if (isEditing() && previewButton.isSelected()) {
+                all.addAll(previewEmbeds);
+            }
+        }
+        return all;
+    }
+
+    /** What some embed shows was read, or has changed. */
+    public void embedsChanged() {
+        if (shownPage != null && !viewerEmbeds.isEmpty()) {
+            renderViewerInPlace();
+        }
+        if (!previewEmbeds.isEmpty()) {
+            renderPreview();
+        }
     }
 
     private static Set<String> brokenLinks(KbPage page, LinkChecker checker) {
@@ -271,9 +354,7 @@ public class EditorController {
             linkChecker = checker;
             return;
         }
-        Point scroll = viewerScroll.getViewport().getViewPosition();
-        renderViewer();
-        javax.swing.SwingUtilities.invokeLater(() -> viewerScroll.getViewport().setViewPosition(scroll));
+        renderViewerInPlace();
     }
 
     /** Renders the "Linked from" section listing every other page that has a
@@ -463,6 +544,7 @@ public class EditorController {
         javax.swing.JScrollBar bar = previewScroll.getVerticalScrollBar();
         int range = bar.getMaximum() - bar.getVisibleAmount();
         double ratio = range <= 0 ? 0 : bar.getValue() / (double) range;
+        collectEmbedsIn(previewEmbeds);
         previewPane.setText(renderer.render(editorArea.getText(), null, linkChecker));
         javax.swing.SwingUtilities.invokeLater(() -> {
             int r = bar.getMaximum() - bar.getVisibleAmount();
@@ -539,9 +621,24 @@ public class EditorController {
         insertReferenceMenu = new JPopupMenu();
         for (KbReference.Type type : KbReference.Type.values()) {
             JMenuItem item = new JMenuItem("Insert " + referenceTypeLabel(type) + " Reference");
-            item.addActionListener(e -> insertReferenceTemplate(type));
+            item.addActionListener(e -> insertTemplate("[[" + type.name().toLowerCase() + ":"));
             insertReferenceMenu.add(item);
         }
+        insertReferenceMenu.addSeparator();
+        for (Embed.Kind kind : Embed.Kind.values()) {
+            JMenuItem item = new JMenuItem(switch (kind) {
+                case DECOMPILE -> "Embed Decompiled Function";
+                case DISASM -> "Embed Disassembly";
+                case STRUCT -> "Embed Data Type";
+            });
+            item.addActionListener(e -> insertTemplate((atLineStart() ? "" : "\n") + "![[" + kind.tag() + ":"));
+            insertReferenceMenu.add(item);
+        }
+    }
+
+    private boolean atLineStart() {
+        int caret = editorArea.getCaretPosition();
+        return caret == 0 || editorArea.getText().charAt(caret - 1) == '\n';
     }
 
     private static String referenceTypeLabel(KbReference.Type type) {
@@ -566,10 +663,9 @@ public class EditorController {
         insertReferenceMenu.show(editorArea, e.getX(), e.getY());
     }
 
-    /** Inserts a bare "[[type:]]" template at the caret and leaves the
-     *  caret positioned between the colon and the closing brackets. */
-    private void insertReferenceTemplate(KbReference.Type type) {
-        String prefix = "[[" + type.name().toLowerCase() + ":";
+    /** Inserts a bare "[[type:]]" template at the caret, given its start,
+     *  and leaves the caret between the colon and the closing brackets. */
+    private void insertTemplate(String prefix) {
         String suffix = "]]";
         int pos = editorArea.getCaretPosition();
         editorArea.insert(prefix + suffix, pos);

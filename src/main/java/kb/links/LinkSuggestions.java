@@ -110,6 +110,9 @@ public final class LinkSuggestions {
             };
             result.add(new Candidate(t.name().toLowerCase(), t.name(), detail));
         }
+        result.add(new Candidate("decompile", "decompile", "shows a function's C code in the page"));
+        result.add(new Candidate("disasm", "disasm", "shows a function's or address's instructions"));
+        result.add(new Candidate("struct", "struct", "shows a data type's fields"));
         return result;
     }
 

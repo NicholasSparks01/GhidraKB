@@ -15,6 +15,7 @@
  */
 package kb;
 
+import ghidra.app.decompiler.component.DecompilerUtils;
 import ghidra.framework.model.DomainObjectChangeRecord;
 import ghidra.framework.model.DomainObjectChangedEvent;
 import ghidra.framework.model.DomainObjectEvent;
@@ -25,6 +26,9 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
 import ghidra.util.Msg;
+import kb.embed.Embed;
+import kb.embed.EmbedContent;
+import kb.embed.EmbedLibrary;
 import kb.model.KbPage;
 import kb.model.KbReference;
 import kb.model.PageLinks;
@@ -143,6 +147,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     private LinkSuggestions linkSuggestions;
     private Address cursorAddress;
 
+    /** What the pages' embeds show, read in the background. */
+    private final EmbedLibrary embeds;
+
     // Debounced autosave for the page currently open in the editor -- see
     // onContentChanged/persistNow/onEditorFocusLost below.
     private Timer autosaveTimer;
@@ -166,6 +173,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     public PageController(PluginTool tool, Component dialogParent) {
         this.tool = tool;
         this.dialogParent = dialogParent;
+        embeds = new EmbedLibrary(p -> DecompilerUtils.getDecompileOptions(tool, p),
+                () -> editorController.embedsChanged());
+        embeds.onStale(() -> embeds.refresh(editorController.shownEmbeds()));
     }
 
     void wire(TreeController treeController, EditorController editorController,
@@ -187,6 +197,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             if (program != null) {
                 program.addListener(programListener);
             }
+            embeds.setProgram(program);
             mentionsController.setProgram(program);
             linkSuggestions = null;
             cursorAddress = null;
@@ -224,6 +235,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             linkStatusTimer.start();
         }
         followRenames(ev);
+        if (changesMoreThanPages(ev)) {
+            embeds.programChanged();
+        }
 
         boolean relevant = ev.contains(DomainObjectEvent.RESTORED);
         if (!relevant && ev.contains(DomainObjectEvent.PROPERTY_CHANGED)) {
@@ -244,6 +258,19 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             reloadQueued = false;
             reloadIfChanged();
         });
+    }
+
+    /** Whether anything but the Knowledge Base's own data changed: saving a
+     *  page (which autosave does all the time) can't change what embeds
+     *  show, so it isn't worth decompiling everything again. */
+    private static boolean changesMoreThanPages(DomainObjectChangedEvent ev) {
+        for (DomainObjectChangeRecord rec : ev) {
+            if (rec.getEventType() != DomainObjectEvent.PROPERTY_CHANGED
+                    || !KbPageStore.isKnowledgeBaseOption(rec.getOldValue())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Keeps links working across renames: a function, label, data type or
@@ -362,6 +389,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         closeEditor();
         detachProgramListener();
         mentionsController.setProgram(null);
+        embeds.setProgram(null);
         linkSuggestions = null;
         cursorAddress = null;
         if (syncService != null) {
@@ -862,6 +890,15 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     }
 
     @Override
+    public EmbedContent readEmbed(Embed embed) {
+        return embeds.get(embed);
+    }
+
+    void dispose() {
+        embeds.dispose();
+    }
+
+    @Override
     public void linkSuggestionsDone() {
         if (linkSuggestions != null) {
             linkSuggestions.endSession();
@@ -921,6 +958,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         }
         editorController.setWorkflow(options.workflow());
         editorController.setMermaidEnabled(options.mermaidEnabled());
+        editorController.setEmbedsEnabled(options.embedsEnabled());
         mentionsController.setDiscoveryEnabled(options.discoveryEnabled());
         treeController.setWorkflow(options.workflow());
         refresh();

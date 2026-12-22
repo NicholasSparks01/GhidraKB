@@ -15,6 +15,9 @@
  */
 package kb.model;
 
+import java.util.Locale;
+import java.util.regex.Pattern;
+
 /**
  * A typed reference embedded in a KbPage. Most types point at something
  * inside the live Ghidra Program (an address, a bookmark, a data type, or a
@@ -43,6 +46,40 @@ public class KbReference {
         FUNCTION,
         SYMBOL,
         PAGE
+    }
+
+    /** A link anywhere in text: its type tag, target and label (null if
+     *  it has none). An embed ({@code ![[decompile:main]]}) counts as one:
+     *  it's this with a "!" before it. */
+    public static final Pattern LINK =
+            Pattern.compile("\\[\\[(\\w+):([^|\\]]+)(?:\\|([^\\]]+))?]]");
+
+    /** Text an address might be written as: hex digits, at least one of them
+     *  a decimal digit (so "add" is taken for a name), maybe after a space
+     *  name and "0x". */
+    private static final Pattern ADDRESS_LIKE =
+            Pattern.compile("(?:\\w+:{1,2})?(?:0x)?(?=[a-fA-F]*\\d)[0-9a-fA-F]+");
+
+    /** The type a link's tag stands for, or null if it's none. The tags of
+     *  embeds stand for what they show: {@code decompile} for a function,
+     *  {@code struct} for a data type, {@code disasm} for an address or
+     *  function depending on the target. */
+    public static Type typeOf(String tag, String target) {
+        String t = tag.trim().toLowerCase(Locale.ROOT);
+        switch (t) {
+            case "decompile":
+                return Type.FUNCTION;
+            case "struct":
+                return Type.DATATYPE;
+            case "disasm":
+                return ADDRESS_LIKE.matcher(target.trim()).matches() ? Type.ADDRESS : Type.FUNCTION;
+            default:
+                try {
+                    return Type.valueOf(t.toUpperCase(Locale.ROOT));
+                } catch (IllegalArgumentException e) {
+                    return null;
+                }
+        }
     }
 
     private Type type;

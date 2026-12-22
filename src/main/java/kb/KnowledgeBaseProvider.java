@@ -103,6 +103,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     void dispose() {
         options.dispose();
         graphs.dispose();
+        pageController.dispose();
     }
 
     public void programClosed() {
@@ -157,6 +158,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController.setGraphs(graphs, () -> tool.showComponentProvider(this, true));
         editorController.setWorkflow(options.workflow());
         editorController.setMermaidEnabled(options.mermaidEnabled());
+        editorController.setEmbedsEnabled(options.embedsEnabled());
         mentionsController.setDiscoveryEnabled(options.discoveryEnabled());
         treeController.setWorkflow(options.workflow());
 

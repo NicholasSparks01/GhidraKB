@@ -166,6 +166,29 @@ sequenceDiagram
   end
 ```
 
+### Live embeds
+
+An embed shows a piece of the program in the page itself. Write it on a line
+of its own:
+
+| Write | Shows |
+|---|---|
+| `![[decompile:FUN_00401000]]` | the function's C code |
+| `![[disasm:FUN_00401000]]` | the function's instructions |
+| `![[disasm:00401000]]` | 16 instructions from that address |
+| `![[struct:/Boot/FwHeader]]` | the type's fields (or an enum's values) |
+
+Inside a ` ``` ` block, an embed on its own line is replaced by its text, so
+you can put your own comments around it. At most 200 lines are shown; add a
+number to change that, as in `![[disasm:00401000|40]]`.
+
+Only the embed itself is stored. What it shows is read from the program in
+the background, with your Decompiler options, and follows the program as you
+rename, retype and comment. Embeds count as links: they follow renames, show
+when they're broken, and appear under **Mentioned here** and in the graph.
+**Live Embeds** in Tool Options turns them into plain links. Markdown editors
+such as Obsidian show an embed's text, not the code.
+
 Type `[[` to write a link with completion: a list of link types comes up,
 and once you've picked one (or typed e.g. `function:`) it lists that
 type's targets from the program -- functions, labels, data types,
@@ -175,8 +198,8 @@ Tab accept (closing the link with `]]`), Escape closes the list, and
 Ctrl+Space opens it anywhere.
 
 Right-click in the editor for an **Insert Reference** menu (address,
-function, bookmark, symbol, data type, or page), which also opens the
-completion list. Keyboard shortcuts:
+function, bookmark, symbol, data type, or page, or an embed), which also
+opens the completion list. Keyboard shortcuts:
 
 | Default | Action |
 |---|---|
@@ -404,6 +427,8 @@ Thin Ghidra glue over plain controllers/services:
 - `kb.sync` -- markdown-folder sync
 - `kb.mentions` -- the "Mentioned here" reverse index (`MentionIndex`, and
   `MentionIndexBuilder`, which resolves links against the Program)
+- `kb.embed` -- live embeds: reading them from the program (`EmbedReader`) and
+  keeping what's on show up to date (`EmbedLibrary`)
 - `kb.links` -- link maintenance and authoring: rename following
   (`RenameEvents`, `LinkRewriter`), `[[` completion (`LinkCompletion`,
   `LinkSuggestions`) and Add Reference candidates (`ReferenceCandidates`)

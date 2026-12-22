@@ -95,6 +95,18 @@ public final class TestProgram implements AutoCloseable {
                 ghidra.program.model.symbol.SourceType.USER_DEFINED);
     }
 
+    /** Adds a function with real code, to disassemble and decompile:
+     *  {@code void add_five() { g_config += 5; log_msg(); }}, at 0x403000. */
+    public Function withCode() throws Exception {
+        // push ebp; mov ebp,esp; add dword ptr [g_config],5; call log_msg;
+        // mov esp,ebp; pop ebp; ret
+        builder.setBytes("0x403000", "55 8b ec 83 05 00 20 40 00 05 e8 f1 e4 ff ff 8b e5 5d c3", true);
+        builder.createFunction("0x403000");
+        Function f = program.getFunctionManager().getFunctionAt(builder.addr("0x403000"));
+        change(() -> f.setName("add_five", ghidra.program.model.symbol.SourceType.USER_DEFINED));
+        return f;
+    }
+
     public Function function(String name) {
         return kb.storage.KbTargets.findFunction(program, name);
     }

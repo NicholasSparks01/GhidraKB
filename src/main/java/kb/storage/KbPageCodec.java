@@ -58,9 +58,6 @@ public final class KbPageCodec {
     // way back to "treat the whole value as the body".
     static final int LEGACY_FIELD_COUNT_NO_TAGS = 7;
 
-    private static final Pattern KB_LINK =
-            Pattern.compile("\\[\\[(\\w+):([^|\\]]+)(?:\\|([^\\]]+))?]]");
-
     private KbPageCodec() {
     }
 
@@ -140,16 +137,13 @@ public final class KbPageCodec {
         if (body == null || body.isEmpty()) {
             return;
         }
-        Matcher m = KB_LINK.matcher(body);
+        Matcher m = KbReference.LINK.matcher(body);
         while (m.find()) {
-            String typeStr = m.group(1).toUpperCase();
             String target = m.group(2).trim();
             String label = m.group(3);
-            try {
-                KbReference.Type type = KbReference.Type.valueOf(typeStr);
+            KbReference.Type type = KbReference.typeOf(m.group(1), target);
+            if (type != null) { // else an unknown type the user typed
                 page.addReference(new KbReference(type, target, label));
-            } catch (IllegalArgumentException ex) {
-                // Unknown ref type in user-typed markdown; ignore silently.
             }
         }
     }

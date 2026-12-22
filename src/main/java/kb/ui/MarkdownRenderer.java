@@ -15,6 +15,8 @@
  */
 package kb.ui;
 
+import kb.embed.Embed;
+import kb.embed.EmbedContent;
 import kb.model.KbReference;
 
 import java.net.URLEncoder;
@@ -24,6 +26,7 @@ import java.util.Deque;
 import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -57,15 +60,14 @@ import java.util.regex.Pattern;
  *                         with class 'kb-<type>', the target URL-encoded;
  *                         links the caller reports as broken get class
  *                         'kb-link-broken')
+ *   ![[decompile:main]]   embeds (kb.embed), on a line of their own, also
+ *                         inside a code fence; else shown as the link
  *   blank-line-separated   paragraphs
  *
  * This is intentionally not a complete CommonMark implementation -- it
  * covers what a wiki page actually needs and is easy to extend later.
  */
 public class MarkdownRenderer {
-
-    private static final Pattern KB_LINK =
-            Pattern.compile("\\[\\[(\\w+):([^|\\]]+)(?:\\|([^\\]]+))?]]");
 
     public String render(String markdown) {
         return render(markdown, null);
@@ -99,6 +101,13 @@ public class MarkdownRenderer {
     // Set only for the duration of one render() call.
     private Predicate<KbReference> brokenCheck;
     private boolean mermaid = true;
+
+    private Function<Embed, EmbedContent> embeds;
+
+    /** What to show for embeds (null: show them as links). */
+    public void setEmbeds(Function<Embed, EmbedContent> source) {
+        embeds = source;
+    }
 
     /** Whether ```mermaid blocks are drawn as diagrams (else shown as code). */
     public void setMermaidEnabled(boolean enabled) {
@@ -167,8 +176,15 @@ public class MarkdownRenderer {
                 inCodeBlock = !inCodeBlock;
                 continue;
             }
+            Embed embed = embeds == null ? null : Embed.parse(line);
             if (inCodeBlock) {
-                html.append(escapeHtml(line)).append("\n");
+                html.append(embed == null ? escapeHtml(line) + "\n" : EmbedHtml.inCode(embeds.apply(embed)));
+                continue;
+            }
+            if (embed != null) {
+                inParagraph = closeParagraph(html, inParagraph);
+                closeLists(html, lists, -1);
+                html.append(EmbedHtml.block(embeds.apply(embed)));
                 continue;
             }
             if (trimmed.isEmpty()) {
@@ -417,17 +433,23 @@ public class MarkdownRenderer {
 
         // kb-links next, since they contain characters ([[ ]]) we don't
         // want the other patterns matching inside.
-        Matcher m = KB_LINK.matcher(escaped);
+        Matcher m = KbReference.LINK.matcher(escaped);
         StringBuilder sb = new StringBuilder();
         int last = 0;
         while (m.find()) {
-            sb.append(escaped, last, m.start());
-            String type = m.group(1);
+            // An embed that isn't shown in place is a link like any other.
+            // ("Look![[page:x]]" keeps its exclamation mark.)
+            boolean embed = m.start() > last && escaped.charAt(m.start() - 1) == '!'
+                    && (m.start() == 1 || !Character.isLetterOrDigit(escaped.charAt(m.start() - 2)));
+            sb.append(escaped, last, embed ? m.start() - 1 : m.start());
             String target = m.group(2);
-            String label = m.group(3) != null ? m.group(3) : defaultLabel(type, target);
             String rawTarget = unescapeHtml(target);
+            KbReference.Type refType = KbReference.typeOf(m.group(1), rawTarget);
+            String type = refType == null ? m.group(1) : refType.name().toLowerCase(Locale.ROOT);
+            boolean labelled = m.group(3) != null && !(embed && m.group(3).matches("\\d+"));
+            String label = labelled ? m.group(3) : defaultLabel(type, target);
             sb.append("<a class='")
-                .append(isBrokenLink(type, rawTarget) ? "kb-link-broken" : "kb-" + type.toLowerCase(Locale.ROOT))
+                .append(isBrokenLink(refType, rawTarget) ? "kb-link-broken" : "kb-" + type.toLowerCase(Locale.ROOT))
                 .append("' href='kb://")
                 .append(type)
                 .append("/")
@@ -473,14 +495,8 @@ public class MarkdownRenderer {
         return t;
     }
 
-    private boolean isBrokenLink(String type, String rawTarget) {
-        KbReference.Type refType;
-        try {
-            refType = KbReference.Type.valueOf(type.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            return true;
-        }
-        return brokenCheck != null && brokenCheck.test(new KbReference(refType, rawTarget, null));
+    private boolean isBrokenLink(KbReference.Type refType, String rawTarget) {
+        return refType == null || brokenCheck != null && brokenCheck.test(new KbReference(refType, rawTarget, null));
     }
 
     private static String unescapeHtml(String s) {
@@ -589,6 +605,7 @@ public class MarkdownRenderer {
         css.append(".message-title { font-size: ").append(size + 3).append("px; font-weight: bold; color: ")
                 .append(fg).append("; margin-bottom: 4px; }\n");
         css.append(".message-hint { color: ").append(muted).append("; }\n");
+        EmbedHtml.appendStyles(css, size);
         DashboardRenderer.appendStyles(css, size);
         return css.toString();
     }
