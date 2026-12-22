@@ -207,6 +207,18 @@
     file to the trash.
     <A name="Refresh"></A><B>Refresh</B> (F5) reloads from the program and the folder.</P>
 
+    <H2><A name="Export"></A>Exporting a Report</H2>
+
+    <P><B>Export Report&hellip;</B> in the panel's menu writes pages to one markdown file that can be
+    read without Ghidra: all pages, or the selected one with its sub-pages, narrowed down by tag and
+    status. A page that doesn't match still appears as a heading if one under it does.</P>
+
+    <P>The file has a table of contents and follows the page tree. Links become names with
+    addresses, or jump to other pages in the file. <A href="#Embeds">Embeds</A> are written out in
+    full (up to 2,000 lines each). Bookmark categories get a table each, and a table at the end lists
+    every address the pages refer to. Links that no longer lead anywhere are marked
+    <I>(not found)</I>, and <CODE>```mermaid</CODE> diagrams stay as their source.</P>
+
     <H2><A name="Discovery"></A>Knowledge Discovery</H2>
 
     <P>Knowledge Discovery looks at how documented code connects to the rest of the program.</P>

@@ -10,6 +10,7 @@
 			<tocdef id="Knowledge Base Graph" text="Knowledge Graph" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Knowledge_Graph" />
 			<tocdef id="Knowledge Base Subsystem Map" text="Subsystem Map" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Subsystem_Map" />
 			<tocdef id="Knowledge Base Sync" text="Syncing with a Folder" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Sync" />
+			<tocdef id="Knowledge Base Export" text="Exporting a Report" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Export" />
 		</tocdef>
 	</tocref>
 </tocroot>

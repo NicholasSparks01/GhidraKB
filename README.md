@@ -424,6 +424,27 @@ in the file, not in the Program. The sync folder is a personal, local setting, s
 each point the same shared Knowledge Base at their own vault (or not sync
 at all).
 
+## Exporting a report
+
+**Export Report...** in the panel's menu writes pages to one markdown file
+that can be read without Ghidra. Choose all pages or the selected one with its
+sub-pages, and narrow that down by tag and status. A page that doesn't match
+still appears as a heading if one under it does.
+
+The file starts with a table of contents and follows the page tree. In it:
+
+- links to functions, addresses, symbols and data types become names with
+  their addresses or paths, and links between exported pages jump within the
+  file;
+- embeds are written out in full (up to 2,000 lines each);
+- each bookmark category that's linked to gets a table of its bookmarks;
+- a table at the end lists every address the pages refer to, with its label,
+  its function and the pages.
+
+Links that no longer lead anywhere are marked *(not found)*. Mermaid diagrams
+stay as their source, which GitHub and Obsidian draw. Exporting doesn't change
+the program.
+
 ## Collaboration
 
 Pages live in the Program's Options, so they check in/out and merge like
@@ -446,6 +467,8 @@ Thin Ghidra glue over plain controllers/services:
   the Listing's and Decompiler's margins
 - `kb.embed` -- live embeds: reading them from the program (`EmbedReader`) and
   keeping what's on show up to date (`EmbedLibrary`)
+- `kb.export` -- exported reports: which pages (`ReportPages`) and how they're
+  written (`MarkdownReport`)
 - `kb.links` -- link maintenance and authoring: rename following
   (`RenameEvents`, `LinkRewriter`), `[[` completion (`LinkCompletion`,
   `LinkSuggestions`) and Add Reference candidates (`ReferenceCandidates`)

@@ -15,6 +15,8 @@
  */
 package kb;
 
+import docking.widgets.filechooser.GhidraFileChooser;
+import ghidra.app.decompiler.DecompileOptions;
 import ghidra.app.decompiler.component.DecompilerUtils;
 import ghidra.framework.model.DomainObjectChangeRecord;
 import ghidra.framework.model.DomainObjectChangedEvent;
@@ -29,6 +31,9 @@ import ghidra.util.Msg;
 import kb.embed.Embed;
 import kb.embed.EmbedContent;
 import kb.embed.EmbedLibrary;
+import kb.embed.EmbedReader;
+import kb.export.MarkdownReport;
+import kb.export.ReportPages;
 import kb.model.KbPage;
 import kb.model.KbReference;
 import kb.model.PageLinks;
@@ -44,6 +49,7 @@ import kb.links.RenameEvents;
 import kb.subsystem.SubsystemService;
 import kb.sync.ExternalPage;
 import kb.sync.MarkdownSyncEngine;
+import kb.ui.ExportDialog;
 import kb.ui.KbPageTransferHandler;
 import kb.ui.MentionsPanel;
 import kb.ui.StatusBar;
@@ -56,6 +62,10 @@ import kb.discovery.KnowledgeMap;
 import kb.discovery.KnowledgeMapBuilder;
 import kb.storage.KbTargets;
 import kb.ui.DashboardRenderer;
+import ghidra.util.exception.CancelledException;
+import ghidra.util.filechooser.ExtensionFileFilter;
+import ghidra.util.task.Task;
+import ghidra.util.task.TaskLauncher;
 import ghidra.util.task.TaskMonitor;
 import javax.swing.SwingWorker;
 import kb.model.PageTemplates;
@@ -69,10 +79,13 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.Component;
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -90,6 +103,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
      *  fraction of a second of typing. */
     private static final int AUTOSAVE_DELAY_MS = 700;
 
+    private static final String EXPORT_DIR_PREF = "KnowledgeBase.exportFolder";
     private static final String SHOW_TEMPLATES_PREF = "KnowledgeBase.showTemplates";
 
     private static final String NO_PROGRAM =
@@ -596,6 +610,93 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         }
     }
 
+    // ----------------------------------------------------------------
+    // Export
+    // ----------------------------------------------------------------
+
+    /** Asks what to export and where to, and writes it as one markdown
+     *  file. */
+    public void exportReport() {
+        if (program == null || allPages.isEmpty()) {
+            Msg.showInfo(this, dialogParent, "Export Report", program == null ? "Open a program first."
+                    : "There are no pages to export yet.");
+            return;
+        }
+        persistNow(); // with the last of what's been typed
+        KbPage selected = treeController.getSelectedPage();
+        if (selected != null) {
+            KbPage page = findPage(selected.getId());
+            selected = isTemplate(page) ? null : page;
+        }
+        ExportDialog.Choice choice = ExportDialog.show(dialogParent, allPages, selected, workflow());
+        if (choice == null) {
+            return;
+        }
+        String title = choice.selection().rootId() == null ? "Knowledge Base" : selected.getTitle();
+        File file = chooseReportFile(program.getName() + " - " + title);
+        if (file != null) {
+            new TaskLauncher(reportTask(choice, title, file), dialogParent);
+        }
+    }
+
+    private File chooseReportFile(String name) {
+        GhidraFileChooser chooser = new GhidraFileChooser(dialogParent);
+        try {
+            chooser.setTitle("Export Report");
+            chooser.setApproveButtonText("Export");
+            chooser.setFileFilter(new ExtensionFileFilter("md", "Markdown"));
+            chooser.setLastDirectoryPreference(EXPORT_DIR_PREF);
+            chooser.setSelectedFile(new File(chooser.getCurrentDirectory(),
+                    name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_") + ".md"));
+            File file = chooser.getSelectedFile();
+            if (file == null) {
+                return null;
+            }
+            if (!file.getName().toLowerCase(Locale.ROOT).matches(".*\\.(md|markdown|txt)")) {
+                file = new File(file.getParentFile(), file.getName() + ".md");
+            }
+            if (file.exists() && JOptionPane.showConfirmDialog(dialogParent,
+                    "Replace " + file.getName() + "?", "Export Report", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
+                return null;
+            }
+            return file;
+        } finally {
+            chooser.dispose();
+        }
+    }
+
+    /** To run in the background, behind a progress dialog that keeps the
+     *  pages from being edited meanwhile. The file is only touched once the
+     *  whole report is ready. */
+    Task reportTask(ExportDialog.Choice choice, String title, File file) {
+        Program p = program;
+        List<KbPage> pages = List.copyOf(allPages);
+        List<ReportPages.Entry> entries = ReportPages.select(pages, choice.selection());
+        PageStatus.Workflow workflow = workflow();
+        DecompileOptions decompileOptions = DecompilerUtils.getDecompileOptions(tool, p);
+        MarkdownReport.Header header = new MarkdownReport.Header(title, choice.filter(), LocalDate.now());
+        return new Task("Export Report", true, true, true) {
+            @Override
+            public void run(TaskMonitor monitor) throws CancelledException {
+                try (EmbedReader reader = new EmbedReader(p, decompileOptions)) {
+                    Files.writeString(file.toPath(),
+                            new MarkdownReport(p, entries, pages, workflow, reader, monitor).write(header));
+                } catch (IOException e) {
+                    Msg.showError(PageController.this, dialogParent, "Export Report",
+                            "The report couldn't be saved to " + file + ".", e);
+                    return;
+                }
+                int count = ReportPages.count(entries);
+                tool.setStatusInfo("Exported " + count + (count == 1 ? " page to " : " pages to ") + file);
+            }
+        };
+    }
+
+    private PageStatus.Workflow workflow() {
+        return options == null ? PageStatus.Workflow.parse(null) : options.workflow();
+    }
+
     public void createSubPage() {
         KbPage selected = treeController.getSelectedPage();
         if (selected == null) {
@@ -1010,7 +1111,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         } else {
             computeDashboardFacts(key, discovery);
         }
-        PageStatus.Workflow workflow = options == null ? PageStatus.Workflow.parse(null) : options.workflow();
+        PageStatus.Workflow workflow = workflow();
         DashboardStats stats = DashboardStats.compute(allPages, workflow, newLinkChecker(allPages));
         editorController.showDashboard(DashboardRenderer.render(stats, facts, discovery, System.currentTimeMillis()),
                 program.getName());

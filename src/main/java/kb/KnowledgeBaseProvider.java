@@ -350,6 +350,17 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         saveTemplateAction.setHelpLocation(help("Templates"));
         addLocalAction(saveTemplateAction);
 
+        DockingAction exportAction = new DockingAction("Export Report", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.exportReport();
+            }
+        };
+        exportAction.setMenuBarData(new MenuData(new String[] { "Export Report\u2026" }, null, "export"));
+        exportAction.setDescription("Write pages to one markdown file that can be read without Ghidra");
+        exportAction.setHelpLocation(help("Export"));
+        addLocalAction(exportAction);
+
         // Keyboard-only editing shortcuts -- no toolbar/menu presence, just
         // a default keybinding. Like every other local action here, the
         // binding is user-rebindable via Ghidra's own Edit -> Tool Options
