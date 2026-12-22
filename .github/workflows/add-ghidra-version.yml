@@ -24,7 +24,9 @@ on:
         default: false
 
 permissions:
-  contents: write   # upload the zip to the release
+  contents: write        # upload the zip to the release
+  id-token: write        # sign the build record
+  attestations: write
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -44,12 +46,22 @@ jobs:
           tag=$(gh release view ${RELEASE:+"$RELEASE"} --json tagName --jq .tagName)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.release.outputs.tag }}
 
+      # Not in ghidra-versions.json yet, so by what Ghidra's release says it is.
+      - name: Find Ghidra's checksum
+        id: checksum
+        run: |
+          set -euo pipefail
+          digest=$(gh api "repos/NationalSecurityAgency/ghidra/releases/tags/Ghidra_${GHIDRA}_build" \
+            --jq '.assets[] | select(.name | endswith(".zip")) | .digest')
+          echo "sha256=${digest#sha256:}" >> "$GITHUB_OUTPUT"
+
       - uses: ./.github/actions/setup-ghidra
         with:
+          sha256: ${{ steps.checksum.outputs.sha256 }}
           ghidra: ${{ inputs.ghidra }}
           java: ${{ inputs.java }}
           token: ${{ github.token }}
@@ -68,7 +80,24 @@ jobs:
       - name: Label it
         env:
           TAG: ${{ steps.release.outputs.tag }}
-        run: python3 .github/scripts/label-extension.py "$RUNNER_TEMP/extension.zip" "$TAG" dist "$GHIDRA"
+        run: |
+          python3 .github/scripts/label-extension.py "$RUNNER_TEMP/extension.zip" "$TAG" dist "$GHIDRA"
+
+      # Both from v0.11 on.
+      - name: Install it, and run the interface tests
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          [ -e .github/scripts/install-check ] || exit 0
+          python3 .github/scripts/install-check/install-check.py dist/*.zip "$TAG"
+          xvfb-run -a -s "-screen 0 1600x1000x24" \
+            ./gradlew uiTest "-PkbJar=$RUNNER_TEMP/built/GhidraKB.jar" --console=plain
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: inputs.publish
+        with:
+          subject-path: dist/*.zip
 
       - name: Add it to the release
         if: inputs.publish
@@ -76,7 +105,12 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          gh release upload "$TAG" dist/*.zip --clobber
+          # Added to the release's own list of checksums, if it has one.
+          name=$(basename dist/*.zip)
+          if gh release download "$TAG" --pattern SHA256SUMS --output "$RUNNER_TEMP/sums"; then
+            { grep -vF "$name" "$RUNNER_TEMP/sums" || true; (cd dist && sha256sum -- "$name"); } > dist/SHA256SUMS
+          fi
+          gh release upload "$TAG" dist/* --clobber
           gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
           line="Later tested with, and labelled for, **Ghidra $GHIDRA**."
           if ! grep -qF "$line" "$RUNNER_TEMP/notes.md"; then

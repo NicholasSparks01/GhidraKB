@@ -1,0 +1,50 @@
+name: Code scanning
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: scan (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # report what it finds
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { language: java-kotlin, mode: manual }
+          - { language: actions, mode: none }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.mode }}
+
+      - uses: ./.github/actions/setup-ghidra
+        if: matrix.mode == 'manual'
+        with:
+          ghidra: "11.4.3"
+          java: "21"
+          token: ${{ github.token }}
+
+      - name: Compile
+        if: matrix.mode == 'manual'
+        run: ./gradlew compileJava --no-daemon --no-build-cache --rerun-tasks --console=plain
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: ${{ matrix.language }}

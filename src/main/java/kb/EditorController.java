@@ -43,6 +43,7 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JViewport;
 import javax.swing.JToggleButton;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -50,12 +51,17 @@ import javax.swing.event.HyperlinkEvent;
 import kb.model.TaskLists;
 import kb.model.PageStatus;
 import javax.swing.text.BadLocationException;
+import javax.swing.text.DefaultCaret;
+import java.awt.AWTEvent;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.Point;
@@ -263,39 +269,46 @@ public class EditorController {
                 buildBacklinksHtml(shownPage, shownAllPages), linkChecker));
     }
 
-    /** Where to scroll to once the new text is laid out. Setting the text
-     *  moves the view (to the top, then to the caret), so a second render
-     *  before then must not take the position for the reader's. */
-    private Point scrollTo;
     /** Where the reader was when the page last got too short for it (an
      *  embed being read again is only a line), and where that left them:
      *  if they're still there when it grows back, they go back too. */
     private Point outOfReach;
     private Point stoppedAt;
+    private int caretsHeld;
 
     private void renderViewerInPlace() {
         Point now = viewerScroll.getViewport().getViewPosition();
-        renderViewerAt(scrollTo != null ? scrollTo : outOfReach != null && now.equals(stoppedAt) ? outOfReach : now);
+        renderViewerAt(outOfReach != null && now.equals(stoppedAt) ? outOfReach : now);
     }
 
+    /** Draws the page and scrolls it there, all at once: put off until later,
+     *  that would undo any scrolling the reader did in between. */
     private void renderViewerAt(Point position) {
-        boolean queued = scrollTo != null;
-        scrollTo = position;
+        holdCaret();
         renderViewer();
         viewerPane.setCaretPosition(0);
-        if (!queued) {
-            // Twice over: the caret scrolls itself into view in an event of
-            // its own, queued by the lines above.
-            javax.swing.SwingUtilities.invokeLater(() -> javax.swing.SwingUtilities.invokeLater(() -> {
-                JViewport port = viewerScroll.getViewport();
-                int lowest = Math.max(0, port.getViewSize().height - port.getExtentSize().height);
-                Point reachable = new Point(scrollTo.x, Math.min(scrollTo.y, lowest));
-                port.setViewPosition(reachable);
-                outOfReach = reachable.equals(scrollTo) ? null : scrollTo;
-                stoppedAt = reachable;
-                scrollTo = null;
-            }));
+        viewerScroll.validate(); // for the new text's height
+        JViewport port = viewerScroll.getViewport();
+        int lowest = Math.max(0, port.getViewSize().height - port.getExtentSize().height);
+        Point reachable = new Point(position.x, Math.min(position.y, lowest));
+        port.setViewPosition(reachable);
+        outOfReach = reachable.equals(position) ? null : position;
+        stoppedAt = reachable;
+    }
+
+    /** The caret scrolls itself into view when it's moved, in events of its
+     *  own that come later. Keeps it from doing that until those are over. */
+    private void holdCaret() {
+        if (!(viewerPane.getCaret() instanceof DefaultCaret caret)) {
+            return;
         }
+        caretsHeld++;
+        caret.setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
+        SwingUtilities.invokeLater(() -> SwingUtilities.invokeLater(() -> {
+            if (--caretsHeld == 0) {
+                caret.setUpdatePolicy(DefaultCaret.UPDATE_WHEN_ON_EDT);
+            }
+        }));
     }
 
     private void collectEmbedsIn(Set<Embed> drawn) {
@@ -419,7 +432,7 @@ public class EditorController {
         Point scroll = viewerScroll.getViewport().getViewPosition();
         viewerPane.setText(renderer.renderHtml(bodyHtml));
         if (again) {
-            javax.swing.SwingUtilities.invokeLater(() -> viewerScroll.getViewport().setViewPosition(scroll));
+            SwingUtilities.invokeLater(() -> viewerScroll.getViewport().setViewPosition(scroll));
         } else {
             viewerPane.setCaretPosition(0);
         }
@@ -502,18 +515,49 @@ public class EditorController {
         showCard(EDIT_CARD);
         updateEditControls();
         renderPreview();
+        holdFocus();
         editorArea.requestFocusInWindow();
+    }
+
+    /** Set from the editor opening until a key or mouse button is pressed.
+     *  Losing the focus before that is nobody leaving the editor: as a dialog
+     *  closes, Ghidra may give the focus back to the panel that had it. */
+    private AWTEventListener untouched;
+
+    private void holdFocus() {
+        letGoOfFocus();
+        untouched = e -> {
+            if (e.getID() == MouseEvent.MOUSE_PRESSED || e.getID() == KeyEvent.KEY_PRESSED) {
+                letGoOfFocus();
+            }
+        };
+        Toolkit.getDefaultToolkit().addAWTEventListener(untouched,
+                AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK);
+    }
+
+    private void letGoOfFocus() {
+        if (untouched != null) {
+            Toolkit.getDefaultToolkit().removeAWTEventListener(untouched);
+            untouched = null;
+        }
     }
 
     /** Closes the editor without saving anything; the caller flushes first.
      *  The text is cleared so nothing from this session can later be read
      *  back by {@link #getEditedText} and saved onto another page. */
     public void exitEditMode() {
+        letGoOfFocus();
         editingPageId = null;
         setEditorText("");
         previewTimer.stop();
         showCard(VIEW_CARD);
         updateEditControls();
+    }
+
+    /** Moves the focus to the page shown. After the editor closes, it would
+     *  otherwise go to some other panel of Ghidra's. */
+    public void focusViewer() {
+        viewerPane.requestFocusInWindow();
     }
 
     private void updateEditControls() {
@@ -536,7 +580,7 @@ public class EditorController {
         if (show && previewScroll.getParent() != editSplit) {
             editSplit.setRightComponent(previewScroll);
             editSplit.setDividerSize(UIManagerInt("SplitPane.dividerSize", 7));
-            javax.swing.SwingUtilities.invokeLater(() -> editSplit.setDividerLocation(0.5));
+            SwingUtilities.invokeLater(() -> editSplit.setDividerLocation(0.5));
         } else if (!show && previewScroll.getParent() == editSplit) {
             editSplit.remove(previewScroll);
             editSplit.setDividerSize(0);
@@ -558,7 +602,7 @@ public class EditorController {
         double ratio = range <= 0 ? 0 : bar.getValue() / (double) range;
         collectEmbedsIn(previewEmbeds);
         previewPane.setText(renderer.render(editorArea.getText(), null, linkChecker));
-        javax.swing.SwingUtilities.invokeLater(() -> {
+        SwingUtilities.invokeLater(() -> {
             int r = bar.getMaximum() - bar.getVisibleAmount();
             bar.setValue((int) Math.round(ratio * Math.max(0, r)));
         });
@@ -988,6 +1032,7 @@ public class EditorController {
         editButton.addActionListener(e -> {
             if (isEditing()) {
                 listener.onEditorFocusLost();
+                focusViewer();
             } else {
                 listener.onEditRequested();
             }
@@ -1064,7 +1109,12 @@ public class EditorController {
         editorArea.addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent e) {
-                if (!e.isTemporary() && isEditing()) {
+                if (e.isTemporary() || !isEditing()) {
+                    return;
+                }
+                if (untouched != null && editorArea.isShowing()) {
+                    editorArea.requestFocusInWindow();
+                } else {
                     listener.onEditorFocusLost();
                 }
             }
@@ -1116,7 +1166,7 @@ public class EditorController {
         applyThemeColors();
         updateEditControls();
         try {
-            generic.theme.Gui.addThemeListener(e -> javax.swing.SwingUtilities.invokeLater(this::onThemeChanged));
+            generic.theme.Gui.addThemeListener(e -> SwingUtilities.invokeLater(this::onThemeChanged));
         } catch (Throwable t) {
             // No Ghidra theme manager (unit tests): nothing to follow.
         }

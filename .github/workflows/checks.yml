@@ -1,0 +1,253 @@
+name: Checks
+
+# Everything a change has to pass before it's merged, and again before anything is
+# published. Builds the extension once, against the oldest Ghidra it supports, then
+# uses that build with every supported Ghidra (.github/ghidra-versions.json).
+#
+# "All checks" at the end is what main's branch protection requires.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: What the build says it is (empty for dev-<commit>)
+        type: string
+        default: ""
+    outputs:
+      version:
+        value: ${{ jobs.plan.outputs.version }}
+
+permissions:
+  actions: read # which jobs never began (gate.sh)
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      supported: ${{ steps.plan.outputs.supported }}
+      newest: ${{ steps.plan.outputs.newest }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          {
+            echo "build=$(jq -c .build .github/ghidra-versions.json)"
+            echo "supported=$(jq -c '.supported | map({ghidra, java})' .github/ghidra-versions.json)"
+            echo "newest=$(jq -c '.supported[-1] | {ghidra, java}' .github/ghidra-versions.json)"
+            echo "version=${VERSION:-dev-$(git rev-parse --short=7 HEAD)}"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    name: build (against Ghidra ${{ fromJSON(needs.plan.outputs.build).ghidra }})
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - uses: ./.github/actions/setup-ghidra
+        with:
+          ghidra: ${{ fromJSON(needs.plan.outputs.build).ghidra }}
+          java: ${{ fromJSON(needs.plan.outputs.build).java }}
+          token: ${{ github.token }}
+
+      # testClasses too: this job saves the download cache the test jobs use, so
+      # it has to fetch JUnit.
+      - name: Build extension
+        env:
+          KB_VERSION: ${{ needs.plan.outputs.version }}
+        run: ./gradlew buildExtension testClasses "-PkbVersion=$KB_VERSION" --console=plain
+
+      # Guard against anything large being swept into the zip: the extension
+      # itself is about 1 MB.
+      - name: Check extension size
+        run: |
+          set -euo pipefail
+          size=$(stat -c %s dist/*.zip)
+          echo "$size bytes"
+          if [ "$size" -gt 10000000 ]; then
+            echo "Extension zip is unexpectedly large; contents:" >&2
+            unzip -l dist/*.zip | sort -k1 -n -r | head -20 >&2
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: GhidraKB
+          path: dist/*.zip
+          if-no-files-found: error
+
+  test:
+    needs: [plan, build]
+    name: test (Ghidra ${{ matrix.ghidra }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.supported) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-ghidra
+        with:
+          ghidra: ${{ matrix.ghidra }}
+          java: ${{ matrix.java }}
+          token: ${{ github.token }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: GhidraKB
+          path: ${{ runner.temp }}/extension
+
+      # The jar from the zip, not a fresh compile: this is what ships.
+      - name: Unit and upgrade tests
+        run: |
+          set -euo pipefail
+          unzip -q -j "$RUNNER_TEMP"/extension/*.zip GhidraKB/lib/GhidraKB.jar -d "$RUNNER_TEMP/built"
+          ./gradlew test "-PkbJar=$RUNNER_TEMP/built/GhidraKB.jar" --console=plain
+
+      - name: Install the zip, write a page, and reopen it
+        env:
+          GHIDRA: ${{ matrix.ghidra }}
+          KB_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/label-extension.py "$RUNNER_TEMP"/extension/*.zip "$KB_VERSION" \
+            "$RUNNER_TEMP/labelled" "$GHIDRA"
+          python3 .github/scripts/install-check/install-check.py "$RUNNER_TEMP"/labelled/*.zip "$KB_VERSION"
+
+      - name: Interface tests in a real CodeBrowser
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" \
+            ./gradlew uiTest "-PkbJar=$RUNNER_TEMP/built/GhidraKB.jar" --console=plain
+
+      # For people building it themselves against this Ghidra, and an early sign
+      # of anything its next version is about to drop.
+      - name: Check that the source compiles too
+        run: ./gradlew compileJava --console=plain
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-ghidra_${{ matrix.ghidra }}
+          path: |
+            build/reports/tests/test/
+            build/uiTest-settings/**/*.log
+          if-no-files-found: ignore
+
+  # The same build where files and windows behave differently.
+  system:
+    needs: [plan, build]
+    name: test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: macOS, os: macos-26 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-ghidra
+        with:
+          ghidra: ${{ fromJSON(needs.plan.outputs.newest).ghidra }}
+          java: ${{ fromJSON(needs.plan.outputs.newest).java }}
+          token: ${{ github.token }}
+
+      # Ghidra has no decompiler for macOS in its download: people build it
+      # themselves, like this (see its Getting Started guide).
+      - name: Build Ghidra's native parts
+        if: runner.os == 'macOS'
+        run: ./gradlew -p "$GHIDRA_INSTALL_DIR/support/gradle" buildNatives --console=plain
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: GhidraKB
+          path: ${{ runner.temp }}/extension
+
+      - name: Unit and upgrade tests
+        run: |
+          set -euo pipefail
+          temp="${RUNNER_TEMP//\\//}"
+          mkdir "$temp/built"
+          (cd "$temp/built" && jar xf "$temp"/extension/*.zip GhidraKB/lib/GhidraKB.jar)
+          ./gradlew test "-PkbJar=$temp/built/GhidraKB/lib/GhidraKB.jar" --console=plain
+
+      - name: Install the zip, write a page, and reopen it
+        env:
+          GHIDRA: ${{ fromJSON(needs.plan.outputs.newest).ghidra }}
+          KB_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          temp="${RUNNER_TEMP//\\//}"
+          python=$(command -v python3 || command -v python)
+          "$python" .github/scripts/label-extension.py "$temp"/extension/*.zip "$KB_VERSION" "$temp/labelled" "$GHIDRA"
+          "$python" .github/scripts/install-check/install-check.py "$temp"/labelled/*.zip "$KB_VERSION"
+
+      - name: Interface tests in a real CodeBrowser
+        run: |
+          ./gradlew uiTest -PuiTests=PanelUiTest "-PkbJar=${RUNNER_TEMP//\\//}/built/GhidraKB/lib/GhidraKB.jar" --console=plain
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-${{ matrix.name }}
+          path: |
+            build/reports/tests/test/
+            build/uiTest-settings/**/*.log
+          if-no-files-found: ignore
+
+  # What a pull request adds or updates, against known vulnerabilities.
+  dependencies:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+
+  all:
+    name: All checks
+    needs: [plan, build, test, system, dependencies]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Everything passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: bash .github/scripts/gate.sh

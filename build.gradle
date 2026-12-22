@@ -61,9 +61,8 @@ tasks.named('buildExtension') {
 //
 // These tests cover the logic -- above all the parts where a subtle bug would
 // silently corrupt or drop a user's notes. Those that need a Program use
-// kb.TestProgram, a small in-memory one. Anything needing a running tool belongs
-// in Ghidra's own integration-test harness, which is out of scope for this
-// lightweight suite.
+// kb.TestProgram, a small in-memory one. What needs a running tool is in the
+// interface tests, below.
 repositories {
     mavenCentral()
 }
@@ -96,4 +95,62 @@ if (kbJar != null) {
     sourceSets.test.runtimeClasspath =
         sourceSets.test.output + files(prebuilt) + configurations.testRuntimeClasspath
     test.systemProperty 'kb.jar', prebuilt.absolutePath
+}
+
+// ---------------------------------------------------------------------------
+// Interface tests: the panel in a real CodeBrowser (src/uiTest). They open
+// windows, so they aren't part of "test"; CI runs them on a virtual display.
+// Ghidra gets a settings folder of its own, not yours. -PkbJar works here too.
+sourceSets {
+    uiTest {
+        compileClasspath += sourceSets.test.output + sourceSets.test.compileClasspath
+        runtimeClasspath += sourceSets.test.output + sourceSets.test.runtimeClasspath
+    }
+}
+
+tasks.register('uiTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs the interface tests in a real CodeBrowser (opens windows).'
+    // Ghidra's default tools, CodeBrowser among them, come from here.
+    classpath = sourceSets.uiTest.runtimeClasspath +
+            fileTree(dir: "${ghidraInstallDir}/Ghidra/Configurations", include: '**/*.jar')
+    mainClass = 'kb.UiTests'
+    def tests = providers.gradleProperty('uiTests').getOrElse('PanelUiTest,MergeUiTest')
+    args tests.split(',') as List
+    // By name, so that two runs can go side by side.
+    def settings = layout.buildDirectory.dir("uiTest-settings/${tests.replace(',', '-')}").get().asFile
+    systemProperty 'kb.patience', providers.gradleProperty('uiPatience').getOrElse('30') // seconds
+    systemProperty 'kb.settings', settings.absolutePath
+    systemProperty 'user.home', settings.absolutePath // where file choosers start
+    systemProperty 'application.settingsdir', settings.absolutePath
+    systemProperty 'application.cachedir', new File(settings, 'cache').absolutePath
+    systemProperty 'application.tempdir', new File(settings, 'temp').absolutePath
+    systemProperty 'SystemUtilities.isTesting', 'true'
+    // MergeUiTest's server is on this computer, and has no certificate.
+    systemProperty 'ghidra.disable.loopback.server.authentication', 'true'
+    environment 'XDG_CONFIG_HOME', settings.absolutePath // before Ghidra 12
+    environment 'XDG_CACHE_HOME', new File(settings, 'cache').absolutePath
+    outputs.upToDateWhen { false }
+    doFirst {
+        delete settings
+        settings.mkdirs()
+        new File(settings, 'cache').mkdirs()
+        new File(settings, 'temp').mkdirs()
+    }
+}
+
+// Saves src/test/resources/samples/<version>.gzf, a program written by an older
+// release's own code, for UpgradeTest:
+//   gradlew makeSample -PsampleJar=<that release's GhidraKB.jar> -PsampleVersion=v0.9.0
+// Use the oldest supported Ghidra, or older ones can't open it. The "Upgrade
+// samples" workflow does all that.
+tasks.register('makeSample', JavaExec) {
+    group = 'verification'
+    description = 'Saves a program with an older release, for the upgrade tests.'
+    def version = providers.gradleProperty('sampleVersion').getOrElse('')
+    classpath = sourceSets.test.output + files(providers.gradleProperty('sampleJar').getOrElse('none')) +
+            sourceSets.main.compileClasspath
+    mainClass = 'kb.SampleMaker'
+    args file("src/test/resources/samples/${version}.gzf").absolutePath
+    systemProperty 'java.awt.headless', 'true'
 }

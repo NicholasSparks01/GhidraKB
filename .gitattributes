@@ -8,6 +8,7 @@
 # Binary assets Git must never touch.
 *.jar binary
 *.zip binary
+*.gzf binary
 *.png binary
 *.gif binary
 *.ico binary

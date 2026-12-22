@@ -1,0 +1,59 @@
+name: Development build
+
+# Every push to main that changes what ships: once all checks pass, replaces the
+# files of the "dev" pre-release. For trying out what's coming; a real release is
+# made on purpose, with the Release workflow.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", LICENSE, .gitattributes, .gitignore]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: development
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # move the tag, replace the files
+      id-token: write        # sign the build record
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.checks.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/package-release
+        with:
+          version: ${{ needs.checks.outputs.version }}
+
+      - name: Replace the development build
+        run: |
+          set -euo pipefail
+          bash .github/scripts/plan-release.sh development > "$RUNNER_TEMP/plan"
+          notes=$(sed -n 's/^notes_file=//p' "$RUNNER_TEMP/plan")
+          if ! gh release view dev > /dev/null 2>&1; then
+            gh release create dev --prerelease --target "$GITHUB_SHA" --title "Development build" --notes-file "$notes"
+          fi
+          old=$(gh release view dev --json assets --jq '.assets[].name')
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          gh release upload dev dist/* --clobber
+          for name in $old; do
+            [ -e "dist/$name" ] || gh release delete-asset dev "$name" --yes
+          done
+          gh release edit dev --prerelease --title "Development build ($VERSION)" --notes-file "$notes"

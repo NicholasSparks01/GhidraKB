@@ -103,9 +103,12 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     /** The plugin is going away. */
     void dispose() {
         options.dispose();
-        graphs.dispose();
         pageController.dispose();
+        graphs.dispose();
         mentionsController.dispose();
+        // Ghidra only does this itself for what's registered under the
+        // plugin's own name, and the panel's is "KB".
+        removeFromTool();
     }
 
     public void programClosed() {

@@ -28,6 +28,9 @@ install it via **File -> Install Extensions**, restart Ghidra, then enable
 **Knowledge Base Plugin** under the CodeBrowser's **File -> Configure**.
 Ghidra keeps extensions per version, so install it again after upgrading Ghidra.
 
+The latest release is the one to use. Ones marked "Pre-release" are for trying out
+what's coming: release candidates, and the development build that follows `main`.
+
 On another update of one of those (12.0.2, say), take the nearest zip and choose
 **Install Anyway** when Ghidra mentions the version. The panel's bottom right
 corner shows which GhidraKB you have; hover it for the Ghidra version too.
@@ -489,9 +492,9 @@ export GHIDRA_INSTALL_DIR=/path/to/ghidra_install
 ./gradlew test
 ```
 
-CI builds once, against the oldest supported Ghidra, and tests that build on
-all of them. Every push to `main` that changes what ships is published automatically as a new
-GitHub Release (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
+CI builds once, against the oldest supported Ghidra, then tests, installs and
+uses that build in all of them, and in the newest one on Windows and macOS too.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the other tests, and how releases are made.
 
 ## License
 

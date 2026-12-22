@@ -733,6 +733,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     public void toggleEditMode() {
         if (editorController.isEditing()) {
             onEditorFocusLost();
+            editorController.focusViewer();
         } else {
             enterEditMode();
         }
@@ -995,7 +996,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         return embeds.get(embed);
     }
 
+    /** The panel is going away, perhaps with a program still open. */
     void dispose() {
+        programClosed();
         embeds.dispose();
     }
 
