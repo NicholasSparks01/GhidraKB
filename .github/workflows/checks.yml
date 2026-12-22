@@ -167,7 +167,7 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest }
-          - { name: macOS, os: macos-latest }
+          - { name: macOS, os: macos-26 } # macos-latest waited in vain for a machine
     defaults:
       run:
         shell: bash
