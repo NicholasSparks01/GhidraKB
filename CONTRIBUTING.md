@@ -58,6 +58,9 @@ silently corrupt or drop a user's notes:
 - `kb.subsystem` -- storing subsystems (undo, rename, rebase), the links
   between them, and placing them on the map
 
+- `kb.LinkageTest` -- everything the compiled classes use exists in the Ghidra
+  the tests run on, including what only a dialog uses
+
 If you change any of these, please add or update a test. Logic that needs a
 `Program` can have one: `kb.TestProgram` is a small real one, in memory. The
 panel and windows themselves aren't covered; try those changes by hand in
@@ -82,10 +85,24 @@ Ghidra and describe what you did in the PR.
 
 Releases are automatic. Every push to `main` that passes CI and changes
 something that ships becomes a GitHub Release: the commit is tagged
-`vMAJOR.MINOR.PATCH` and one extension zip per supported Ghidra version is
-attached. CI tests and builds against every version in the matrix in
-`.github/workflows/build-and-release.yml` (with the JDK each needs); to
-support a new Ghidra release, add it there and to `GHIDRA_VERSIONS`. Pushes that only
+`vMAJOR.MINOR.PATCH`, with a zip for each supported Ghidra version attached.
+
+There is one build. It's compiled against the oldest supported Ghidra, and the
+tests run on that jar with each version in `.github/ghidra-versions.json` (and
+the JDK it needs). The zips are copies that differ in one line,
+`version=` in `extension.properties`, since Ghidra warns about an extension
+whose version isn't its own. So don't use anything the oldest one lacks: it
+won't compile in CI. To run the tests on a jar yourself, as CI does:
+
+```
+./gradlew test -PkbJar=/path/to/GhidraKB.jar
+```
+
+When a new Ghidra comes out, run the **Add a Ghidra version** workflow. It tests
+the latest release's build on it and, with *publish* ticked, adds a zip labelled
+for it to that release. Then add the version to `.github/ghidra-versions.json`.
+
+Pushes that only
 touch docs or CI (`*.md`, `LICENSE`, `.github/`, `.gitattributes`,
 `.gitignore`) don't release; their commits appear in the next release's
 notes.

@@ -19,21 +19,35 @@ import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
+import java.awt.FlowLayout;
 import java.awt.Font;
 
-/** The strip along the bottom of the panel: how many pages there are and
- *  whether (and where) the Knowledge Base syncs to a folder. */
+import ghidra.framework.Application;
+import kb.KbVersion;
+
+/** The strip along the bottom of the panel: how many pages there are,
+ *  whether (and where) the Knowledge Base syncs to a folder, and which
+ *  GhidraKB this is. */
 public class StatusBar extends JPanel {
 
     private final JLabel left = new JLabel(" ");
     private final JLabel right = new JLabel(" ");
+    private final JLabel version = new JLabel(KbVersion.label());
     private String syncText = " ";
     private boolean syncing;
 
     public StatusBar() {
         super(new BorderLayout(12, 0));
         add(left, BorderLayout.WEST);
-        add(right, BorderLayout.EAST);
+        JPanel end = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        end.setOpaque(false);
+        end.add(right);
+        version.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
+        version.setToolTipText("GhidraKB " + KbVersion.get() + " on Ghidra "
+                + (Application.isInitialized() ? Application.getApplicationVersion() : "?")
+                + " -- please say so when reporting a problem");
+        end.add(version);
+        add(end, BorderLayout.EAST);
         applyTheme();
     }
 
@@ -88,8 +102,10 @@ public class StatusBar extends JPanel {
         Font small = KbTheme.uiFont().deriveFont(Font.PLAIN, KbTheme.uiFont().getSize2D() - 1f);
         left.setFont(small);
         right.setFont(small);
+        version.setFont(small);
         left.setForeground(KbTheme.muted());
         right.setForeground(KbTheme.muted());
+        version.setForeground(KbTheme.muted());
         setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, KbTheme.border()),
                 BorderFactory.createEmptyBorder(3, 10, 3, 10)));

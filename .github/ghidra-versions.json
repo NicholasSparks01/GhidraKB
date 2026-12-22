@@ -1,0 +1,10 @@
+{
+  "build": { "ghidra": "11.4.3", "java": "21" },
+  "supported": [
+    { "ghidra": "11.4.3", "java": "21" },
+    { "ghidra": "12.0.4", "java": "21" },
+    { "ghidra": "12.1.3", "java": "21" },
+    { "ghidra": "12.1.4", "java": "21" },
+    { "ghidra": "12.2", "java": "25" }
+  ]
+}

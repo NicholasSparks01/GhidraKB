@@ -1,0 +1,43 @@
+name: Set up Ghidra
+description: Installs a JDK, and unpacks a Ghidra release, setting GHIDRA_INSTALL_DIR.
+
+inputs:
+  ghidra:
+    description: Ghidra version, e.g. 12.1.4
+    required: true
+  java:
+    description: JDK version that Ghidra needs
+    required: true
+  token:
+    description: Token for GitHub's API
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        java-version: ${{ inputs.java }}
+        distribution: temurin
+        # Gradle and JUnit, kept between runs: fetched afresh by every job, Maven
+        # Central sometimes answers "too many requests".
+        cache: gradle
+
+    - name: Download and unpack Ghidra
+      shell: bash
+      env:
+        GHIDRA_VERSION: ${{ inputs.ghidra }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        # The asset's name carries a build date, so match it by prefix. It goes
+        # outside the checkout: buildExtension zips every file in the project
+        # folder it isn't told to leave out.
+        dir="$RUNNER_TEMP/ghidra-$GHIDRA_VERSION"
+        mkdir -p "$dir"
+        gh release download "Ghidra_${GHIDRA_VERSION}_build" \
+          --repo NationalSecurityAgency/ghidra \
+          --pattern "ghidra_${GHIDRA_VERSION}_PUBLIC_*.zip" --dir "$dir"
+        unzip -q "$dir"/ghidra_*.zip -d "$dir"
+        rm "$dir"/ghidra_*.zip
+        echo "GHIDRA_INSTALL_DIR=$(echo "$dir"/ghidra_*_PUBLIC)" >> "$GITHUB_ENV"

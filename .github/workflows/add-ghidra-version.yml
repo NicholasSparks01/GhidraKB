@@ -1,0 +1,85 @@
+name: Add a Ghidra version
+
+# For a Ghidra that came out after a GhidraKB release: runs that release's tests
+# on its own build with the new Ghidra and, if they pass, adds a copy labelled for
+# it. No new GhidraKB release is needed. Then add the version to
+# .github/ghidra-versions.json, so later releases have it too.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ghidra:
+        description: Ghidra version, e.g. 12.2.1
+        required: true
+      java:
+        description: JDK it needs
+        required: true
+        default: "25"
+      release:
+        description: GhidraKB release (empty for the latest; v0.10.0 or later)
+        required: false
+      publish:
+        description: Add the zip to the release (otherwise only test)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # upload the zip to the release
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  GHIDRA: ${{ inputs.ghidra }}
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find the release
+        id: release
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          tag=$(gh release view ${RELEASE:+"$RELEASE"} --json tagName --jq .tagName)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.release.outputs.tag }}
+
+      - uses: ./.github/actions/setup-ghidra
+        with:
+          ghidra: ${{ inputs.ghidra }}
+          java: ${{ inputs.java }}
+          token: ${{ github.token }}
+
+      - name: Test the release's build
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # Every zip of a release holds the same build: any will do.
+          name=$(gh release view "$TAG" --json assets --jq '[.assets[].name | select(endswith("_PUBLIC.zip"))][0]')
+          gh release download "$TAG" --pattern "$name" --output "$RUNNER_TEMP/extension.zip"
+          unzip -q -j "$RUNNER_TEMP/extension.zip" GhidraKB/lib/GhidraKB.jar -d "$RUNNER_TEMP/built"
+          ./gradlew test "-PkbJar=$RUNNER_TEMP/built/GhidraKB.jar" --console=plain
+
+      - name: Label it
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: python3 .github/scripts/label-extension.py "$RUNNER_TEMP/extension.zip" "$TAG" dist "$GHIDRA"
+
+      - name: Add it to the release
+        if: inputs.publish
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" dist/*.zip --clobber
+          gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          line="Later tested with, and labelled for, **Ghidra $GHIDRA**."
+          if ! grep -qF "$line" "$RUNNER_TEMP/notes.md"; then
+            printf '\n%s\n' "$line" >> "$RUNNER_TEMP/notes.md"
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

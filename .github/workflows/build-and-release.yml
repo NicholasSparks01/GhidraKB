@@ -1,22 +1,17 @@
 name: Build & Release
 
-# Runs the unit tests and builds the GhidraKB extension against each Ghidra
-# release in the build matrix, on every push/PR to main (and on demand).
+# Builds the extension once, against the oldest Ghidra it supports, and runs the
+# tests on that build with every supported Ghidra (.github/ghidra-versions.json).
+# On every push/PR to main, and on demand.
 #
-# Every push to main that changes what ships is released automatically: the
-# "release" job tags the commit (vMAJOR.MINOR.PATCH, patch bump by default)
-# and publishes a GitHub Release with one zip per Ghidra version. See
-# .github/scripts/plan-release.sh for the versioning rules, including
-# "#minor" / "#major" / "[skip release]" in commit messages.
+# Every push to main that changes what ships is then released: the "release" job
+# tags the commit and publishes a GitHub Release. Its zips are the one build,
+# labelled for each Ghidra (see .github/scripts/label-extension.py). See
+# .github/scripts/plan-release.sh for the versioning rules, including "#minor" /
+# "#major" / "[skip release]" in commit messages.
 #
-# A Release published by hand also gets the zip attached (the "Attach zip to
-# release" step). The automatic release doesn't trigger that path: events
-# caused by GITHUB_TOKEN don't start new workflow runs.
-#
-# Ghidra extensions are version-locked to the Ghidra they are built against,
-# so each supported release is listed in the matrix rather than tracking
-# "latest". Add new Ghidra releases there (and to GHIDRA_VERSIONS); drop the
-# oldest when it stops building.
+# A Release published by hand gets the zips attached too. The automatic release
+# doesn't trigger that path: events caused by GITHUB_TOKEN don't start new runs.
 
 on:
   push:
@@ -27,67 +22,135 @@ on:
     types: [published]
   workflow_dispatch:
 
-env:
-  # For the release notes; keep in step with the matrix below.
-  GHIDRA_VERSIONS: "11.4.3, 12.0.4, 12.1.3, 12.1.4, 12.2"
+permissions:
+  contents: read
+
+# One run at a time on main, in push order: each works out the next version
+# before it builds, so two at once would claim the same one.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: build (Ghidra ${{ matrix.ghidra }})
+  plan:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write   # needed to upload assets onto the release
-    strategy:
-      fail-fast: false
-      matrix:
-        # Each Ghidra release builds with the JDK it requires.
-        include:
-          - { ghidra: "11.4.3", java: "21" }
-          - { ghidra: "12.0.4", java: "21" }
-          - { ghidra: "12.1.3", java: "21" }
-          - { ghidra: "12.1.4", java: "21" }
-          - { ghidra: "12.2", java: "25" }
-    env:
-      GHIDRA_VERSION: ${{ matrix.ghidra }}
+    outputs:
+      build: ${{ steps.versions.outputs.build }}
+      supported: ${{ steps.versions.outputs.supported }}
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # full history and tags: find the last release, list commits
+
+      - name: Read the supported Ghidra versions
+        id: versions
+        run: |
+          set -euo pipefail
+          echo "build=$(jq -c .build .github/ghidra-versions.json)" >> "$GITHUB_OUTPUT"
+          echo "supported=$(jq -c .supported .github/ghidra-versions.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Plan release
+        id: plan
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: bash .github/scripts/plan-release.sh
+
+      # What the panel shows: the release's version, or dev-<commit>.
+      - name: Pick the version
+        id: version
+        env:
+          PLANNED: ${{ steps.plan.outputs.release }}
+          PLANNED_VERSION: ${{ steps.plan.outputs.version }}
+          REASON: ${{ steps.plan.outputs.reason }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          release=false
+          version="dev-${GITHUB_SHA::7}"
+          if [ -n "$TAG" ]; then
+            version="$TAG"
+          elif [ "$PLANNED" = "true" ]; then
+            release=true
+            version="$PLANNED_VERSION"
+          elif [ -n "$REASON" ]; then
+            echo "No release: $REASON" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    name: build (against Ghidra ${{ fromJSON(needs.plan.outputs.build).ghidra }})
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up JDK ${{ matrix.java }}
-        uses: actions/setup-java@v6
+      - uses: ./.github/actions/setup-ghidra
         with:
-          java-version: ${{ matrix.java }}
-          distribution: temurin
+          ghidra: ${{ fromJSON(needs.plan.outputs.build).ghidra }}
+          java: ${{ fromJSON(needs.plan.outputs.build).java }}
+          token: ${{ github.token }}
 
-      - name: Download and unpack Ghidra ${{ env.GHIDRA_VERSION }}
+      # testClasses too: this job saves the download cache the test jobs use, so
+      # it has to fetch JUnit.
+      - name: Build extension
+        env:
+          KB_VERSION: ${{ needs.plan.outputs.version }}
+        run: ./gradlew buildExtension testClasses "-PkbVersion=$KB_VERSION" --console=plain
+
+      # Guard against anything large being swept into the zip: the extension
+      # itself is about 1 MB.
+      - name: Check extension size
         run: |
           set -euo pipefail
-          # Resolve the PUBLIC zip asset URL from the Ghidra release. The asset
-          # name carries a build-date suffix we can't guess, so match by prefix.
-          TAG="Ghidra_${GHIDRA_VERSION}_build"
-          ASSET_URL=$(curl -sSL \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            "https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/tags/${TAG}" \
-            | jq -r --arg v "$GHIDRA_VERSION" \
-              '.assets[] | select(.name | test("ghidra_" + $v + "_PUBLIC_.*\\.zip$")) | .browser_download_url')
-          if [ -z "$ASSET_URL" ] || [ "$ASSET_URL" = "null" ]; then
-            echo "Could not resolve a Ghidra ${GHIDRA_VERSION} PUBLIC asset from tag ${TAG}" >&2
+          size=$(stat -c %s dist/*.zip)
+          echo "$size bytes"
+          if [ "$size" -gt 10000000 ]; then
+            echo "Extension zip is unexpectedly large; contents:" >&2
+            unzip -l dist/*.zip | sort -k1 -n -r | head -20 >&2
             exit 1
           fi
-          echo "Downloading $ASSET_URL"
-          # Outside the checkout: buildExtension zips every file in the
-          # project folder it doesn't explicitly exclude, so a ghidra.zip
-          # left there would be packed into the extension (~560 MB).
-          curl -sSL -o "$RUNNER_TEMP/ghidra.zip" "$ASSET_URL"
-          unzip -q "$RUNNER_TEMP/ghidra.zip" -d "$HOME/ghidra"
-          rm "$RUNNER_TEMP/ghidra.zip"
-          # The zip extracts to a single ghidra_<version>_PUBLIC directory.
-          GHIDRA_DIR=$(find "$HOME/ghidra" -maxdepth 1 -type d -name 'ghidra_*_PUBLIC')
-          echo "GHIDRA_INSTALL_DIR=$GHIDRA_DIR" >> "$GITHUB_ENV"
 
-      # Unit tests for the pure (Program-free) storage, sync and rendering
-      # logic. Run before the build so a red test never produces a release zip.
-      - name: Run unit tests
-        run: ./gradlew test --console=plain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GhidraKB
+          path: dist/*.zip
+          if-no-files-found: error
+
+  test:
+    needs: [plan, build]
+    name: test (Ghidra ${{ matrix.ghidra }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.supported) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-ghidra
+        with:
+          ghidra: ${{ matrix.ghidra }}
+          java: ${{ matrix.java }}
+          token: ${{ github.token }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: GhidraKB
+          path: ${{ runner.temp }}/extension
+
+      # The jar from the zip, not a fresh compile: this is what ships.
+      - name: Test the built extension
+        run: |
+          set -euo pipefail
+          unzip -q -j "$RUNNER_TEMP"/extension/*.zip GhidraKB/lib/GhidraKB.jar -d "$RUNNER_TEMP/built"
+          ./gradlew test "-PkbJar=$RUNNER_TEMP/built/GhidraKB.jar" --console=plain
+
+      # For people building it themselves against this Ghidra, and an early sign
+      # of anything its next version is about to drop.
+      - name: Check that the source compiles too
+        run: ./gradlew compileJava --console=plain
 
       - name: Upload test reports
         if: failure()
@@ -97,98 +160,51 @@ jobs:
           path: build/reports/tests/test/
           if-no-files-found: ignore
 
-      - name: Build extension
-        run: ./gradlew buildExtension --console=plain
-
-      # Guard against anything large being swept into the zip again: the
-      # extension itself is a few hundred KB.
-      - name: Check extension size
-        run: |
-          set -euo pipefail
-          for z in dist/*.zip; do
-            size=$(stat -c %s "$z")
-            echo "$z: $size bytes"
-            if [ "$size" -gt 10000000 ]; then
-              echo "Extension zip is unexpectedly large; contents:" >&2
-              unzip -l "$z" | sort -k1 -n -r | head -20 >&2
-              exit 1
-            fi
-          done
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: GhidraKB-ghidra_${{ matrix.ghidra }}
-          path: dist/*.zip
-          if-no-files-found: error
-
-      - name: Attach zip to release
-        if: github.event_name == 'release'
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.zip --clobber
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
   release:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [plan, build, test]
+    if: needs.plan.outputs.release == 'true' || github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: write   # create the tag and the release
-    # One release at a time, in push order, so two quick pushes can't both
-    # claim the same version number.
-    concurrency:
-      group: auto-release
-      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # full history and tags: find the last release, list commits
+          fetch-depth: 0
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: GhidraKB
+          path: ${{ runner.temp }}/extension
+
+      - name: Label the build for each Ghidra
+        run: python3 .github/scripts/label-extension.py "$RUNNER_TEMP"/extension/*.zip "$VERSION" dist
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        run: gh release upload "$VERSION" dist/*.zip --clobber
+
+      # Planned again for its notes, and in case this is a re-run after a later
+      # release: the build has its version inside.
       - name: Plan release
         id: plan
+        if: github.event_name == 'push'
         run: bash .github/scripts/plan-release.sh
 
-      - name: Report skipped release
-        if: steps.plan.outputs.release != 'true'
-        env:
-          REASON: ${{ steps.plan.outputs.reason }}
-        run: |
-          echo "No release: $REASON" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Download built extensions
-        if: steps.plan.outputs.release == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          pattern: GhidraKB-ghidra_*
-          merge-multiple: true
-          path: dist
-
       - name: Publish release
-        if: steps.plan.outputs.release == 'true'
+        if: github.event_name == 'push'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.plan.outputs.version }}
+          NOW: ${{ steps.plan.outputs.version }}
           NOTES_FILE: ${{ steps.plan.outputs.notes_file }}
         run: |
           set -euo pipefail
-          # buildExtension names each zip ghidra_<version>_PUBLIC_<date>_GhidraKB.zip.
-          assets=()
-          for z in dist/*.zip; do
-            gv=$(basename "$z" | sed -nE 's/^ghidra_([0-9.]+)_PUBLIC_.*/\1/p')
-            if [ -z "$gv" ]; then
-              echo "Unexpected zip name: $z" >&2
-              exit 1
-            fi
-            asset="dist/GhidraKB-${VERSION}-ghidra_${gv}_PUBLIC.zip"
-            mv "$z" "$asset"
-            assets+=("$asset")
-          done
-          expected=$(echo "$GHIDRA_VERSIONS" | tr ',' '\n' | grep -c .)
-          if [ "${#assets[@]}" -ne "$expected" ]; then
-            echo "Expected $expected zips, found ${#assets[@]}: ${assets[*]}" >&2
+          if [ "$NOW" != "$VERSION" ]; then
+            echo "Built as $VERSION, but the next release is now ${NOW:-none}. Run the whole workflow again." >&2
             exit 1
           fi
-          gh release create "$VERSION" "${assets[@]}" \
+          gh release create "$VERSION" dist/*.zip \
             --target "$GITHUB_SHA" \
             --title "GhidraKB $VERSION" \
             --notes-file "$NOTES_FILE"

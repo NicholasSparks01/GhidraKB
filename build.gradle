@@ -8,6 +8,24 @@ if (ghidraInstallDir == null || ghidraInstallDir.isEmpty()) {
 apply from: new File(ghidraInstallDir, "support/buildExtension.gradle")
 
 // ---------------------------------------------------------------------------
+// GhidraKB's own version, e.g. -PkbVersion=v0.10.0. CI passes the release's;
+// anything else is a development build. The panel shows it (kb.KbVersion).
+ext.kbVersion = providers.gradleProperty('kbVersion').getOrElse('dev')
+
+def versionFile = tasks.register('versionFile') {
+    def dir = layout.buildDirectory.dir('generated/version')
+    def version = kbVersion
+    inputs.property('version', version)
+    outputs.dir(dir)
+    doLast {
+        def file = new File(dir.get().asFile, 'kb/version.properties')
+        file.parentFile.mkdirs()
+        file.text = "version=${version}\n"
+    }
+}
+sourceSets.main.resources.srcDir(versionFile)
+
+// ---------------------------------------------------------------------------
 // Keep repo-only files out of the extension zip.
 //
 // Ghidra's buildExtension copies every file in the project folder that its
@@ -21,8 +39,15 @@ tasks.named('buildExtension') {
     exclude '.idea/**'
     exclude '*.iml'
     exclude 'CONTRIBUTING.md'
+    exclude 'ROADMAP.md'
     exclude 'gradle.properties'
     exclude 'gradle/**'
+
+    // GhidraKB's own version, in what Install Extensions shows: the version
+    // field there has to be Ghidra's.
+    filesMatching('**/extension.properties') {
+        filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [kbversion: kbVersion])
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -52,4 +77,23 @@ test {
     testLogging {
         events "passed", "skipped", "failed"
     }
+}
+
+// ---------------------------------------------------------------------------
+// Testing a jar that's already built: -PkbJar=path/to/GhidraKB.jar.
+//
+// A release is compiled once, against the oldest Ghidra it supports, and that
+// one jar has to work on all of them. CI passes it here with GHIDRA_INSTALL_DIR
+// set to each Ghidra in turn, so the tests run what ships instead of a fresh
+// compile. kb.LinkageTest then checks that everything it uses is there.
+def kbJar = providers.gradleProperty('kbJar').getOrNull()
+if (kbJar != null) {
+    def prebuilt = file(kbJar)
+    if (!prebuilt.isFile()) {
+        throw new GradleException("kbJar: no such file: ${prebuilt}")
+    }
+    sourceSets.test.compileClasspath = files(prebuilt) + configurations.testCompileClasspath
+    sourceSets.test.runtimeClasspath =
+        sourceSets.test.output + files(prebuilt) + configurations.testRuntimeClasspath
+    test.systemProperty 'kb.jar', prebuilt.absolutePath
 }

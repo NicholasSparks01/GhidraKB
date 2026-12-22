@@ -67,11 +67,15 @@ if git rev-parse -q --verify "refs/tags/$version" > /dev/null; then
     skip "tag $version already exists"
 fi
 
+# "11.4.3, 12.0.4, ...", without needing jq to preview a release locally.
+ghidra_versions=$(sed -n '/"supported"/,$s/.*"ghidra": *"\([^"]*\)".*/\1/p' \
+    "$(dirname "$0")/../ghidra-versions.json" | paste -sd, - | sed 's/,/, /g')
+
 notes_file="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/release-notes.md"
 {
-    echo "Built for **Ghidra ${GHIDRA_VERSIONS:-<unknown>} (PUBLIC)**: download the zip named"
-    echo "for your Ghidra. Extensions are version-locked: on another Ghidra release, build"
-    echo "from source (see README)."
+    echo "For **Ghidra ${ghidra_versions}**: download the zip named for your Ghidra. They all"
+    echo "hold the same build, tested on each of those versions; only the label differs. On"
+    echo "another update of one of them, take the nearest and choose **Install Anyway**."
     echo
     echo "Install: in Ghidra, **File -> Install Extensions**, add the zip below, restart,"
     echo "then enable **Knowledge Base Plugin** under **File -> Configure** in the CodeBrowser."

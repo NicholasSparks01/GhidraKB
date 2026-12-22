@@ -16,9 +16,9 @@ forward/backward-compatible and covered by unit tests, so upgrades aren't
 expected to lose data -- but "beta" still means verify on a copy first.
 
 Built and tested against **Ghidra 11.4.3, 12.0.4, 12.1.3, 12.1.4 and 12.2
-(PUBLIC)**; each release has a zip for each. Extensions are
-version-locked, so build from source (below) against your own install if
-you're on a different release.
+(PUBLIC)**. It's one build, tested on each of those; the zips differ only in
+the Ghidra version on the label. What's planned is in the
+[roadmap](ROADMAP.md).
 
 ## Installing
 
@@ -26,7 +26,11 @@ Download the zip named for your Ghidra version from the
 [Releases](https://github.com/NicholasSparks01/GhidraKB/releases) page,
 install it via **File -> Install Extensions**, restart Ghidra, then enable
 **Knowledge Base Plugin** under the CodeBrowser's **File -> Configure**.
-On any other version, build from source (below).
+Ghidra keeps extensions per version, so install it again after upgrading Ghidra.
+
+On another update of one of those (12.0.2, say), take the nearest zip and choose
+**Install Anyway** when Ghidra mentions the version. The panel's bottom right
+corner shows which GhidraKB you have; hover it for the Ghidra version too.
 
 ## Building
 
@@ -48,7 +52,7 @@ everything else below builds on that.
 The panel follows Ghidra's theme (light or dark): the page list and the
 **Mentioned here** and **Around this function** sections on the left, the
 selected page on the right, and a
-status bar showing the page count and sync folder.
+status bar showing the page count, sync folder and GhidraKB's version.
 
 Press **F1** in the panel (or on any of its toolbar buttons) for the
 built-in help, also listed under **Help -> Contents** as **Knowledge
@@ -485,8 +489,8 @@ export GHIDRA_INSTALL_DIR=/path/to/ghidra_install
 ./gradlew test
 ```
 
-CI runs the unit tests and builds against a pinned Ghidra release. Every
-push to `main` that changes what ships is published automatically as a new
+CI builds once, against the oldest supported Ghidra, and tests that build on
+all of them. Every push to `main` that changes what ships is published automatically as a new
 GitHub Release (see [CONTRIBUTING.md](CONTRIBUTING.md#releases)).
 
 ## License
