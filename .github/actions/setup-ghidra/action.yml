@@ -8,6 +8,9 @@ inputs:
   java:
     description: JDK version that Ghidra needs
     required: true
+  sha256:
+    description: The download's SHA-256 (empty for the one in ghidra-versions.json)
+    required: false
   token:
     description: Token for GitHub's API
     required: true
@@ -15,7 +18,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-java@v6
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         java-version: ${{ inputs.java }}
         distribution: temurin
@@ -27,17 +30,29 @@ runs:
       shell: bash
       env:
         GHIDRA_VERSION: ${{ inputs.ghidra }}
+        SHA256: ${{ inputs.sha256 }}
         GH_TOKEN: ${{ inputs.token }}
       run: |
         set -euo pipefail
+        : "${SHA256:=$(jq -r --arg v "$GHIDRA_VERSION" \
+            '.supported[] | select(.ghidra == $v) | .sha256' .github/ghidra-versions.json)}"
+        if [ -z "$SHA256" ]; then
+          echo "No checksum for Ghidra $GHIDRA_VERSION in .github/ghidra-versions.json" >&2
+          exit 1
+        fi
         # The asset's name carries a build date, so match it by prefix. It goes
         # outside the checkout: buildExtension zips every file in the project
         # folder it isn't told to leave out.
-        dir="$RUNNER_TEMP/ghidra-$GHIDRA_VERSION"
+        dir="${RUNNER_TEMP//\\//}/ghidra-$GHIDRA_VERSION"
         mkdir -p "$dir"
         gh release download "Ghidra_${GHIDRA_VERSION}_build" \
           --repo NationalSecurityAgency/ghidra \
           --pattern "ghidra_${GHIDRA_VERSION}_PUBLIC_*.zip" --dir "$dir"
+        found=$(openssl dgst -sha256 -r "$dir"/ghidra_*.zip | cut -d' ' -f1)
+        if [ "$found" != "$SHA256" ]; then
+          echo "Ghidra $GHIDRA_VERSION isn't the expected file: its SHA-256 is $found, not $SHA256" >&2
+          exit 1
+        fi
         unzip -q "$dir"/ghidra_*.zip -d "$dir"
         rm "$dir"/ghidra_*.zip
         echo "GHIDRA_INSTALL_DIR=$(echo "$dir"/ghidra_*_PUBLIC)" >> "$GITHUB_ENV"

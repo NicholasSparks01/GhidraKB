@@ -1,0 +1,421 @@
+/*
+ * Copyright 2026 GhidraKB contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package kb;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.awt.Component;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseListener;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
+
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JEditorPane;
+import javax.swing.JRadioButton;
+import javax.swing.JScrollBar;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.event.HyperlinkEvent;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import ghidra.app.services.CodeViewerService;
+import ghidra.app.services.MarkerService;
+import ghidra.app.services.MarkerSet;
+import ghidra.framework.model.DomainFile;
+import ghidra.framework.preferences.Preferences;
+import ghidra.program.model.address.Address;
+import ghidra.program.model.listing.Program;
+import ghidra.program.model.symbol.SourceType;
+import ghidra.util.task.TaskMonitor;
+import kb.model.KbPage;
+
+/** The panel, its dialogs and its margin icons, in a real CodeBrowser. */
+public class PanelUiTest {
+
+    private static final String BODY = """
+            # Boot
+
+            Starts at [[function:add_five]] and reads [[symbol:g_config]]. See [[page:Net]].
+
+            ![[decompile:add_five]]
+
+            ![[struct:/FwHeader]]
+
+            ![[disasm:00403003|4]]
+
+            """ + "More.\n\n".repeat(60);
+
+    private GhidraSession ghidra;
+    private DomainFile file;
+    private Program program;
+    private KbPage boot;
+    private KbPage net;
+
+    @Before
+    public void open() throws Exception {
+        ghidra = GhidraSession.get();
+        // Saved and read back, like any program a person opens.
+        try (TestProgram t = new TestProgram()) {
+            t.withCode();
+            t.change(() -> t.program.getOptions(Program.PROGRAM_INFO).setBoolean("Analyzed", true));
+            PageService pages = new PageService(t.program);
+            boot = pages.createPage("Boot", null, "me", BODY);
+            net = pages.createPage("Net", null, "me", "Sends with [[function:uart_send]].");
+            file = ghidra.store(t.program, "firmware.bin");
+        }
+        program = ghidra.open(file);
+        GhidraSession.until("both pages are listed", () -> ghidra.pages().pages().size() == 2);
+    }
+
+    @After
+    public void close() throws Exception {
+        if (ghidra == null) {
+            return;
+        }
+        if (program != null && !program.isClosed()) {
+            ghidra.discard(program);
+        }
+        GhidraSession.until("closed", () -> ghidra.pages().program() == null);
+        ghidra.noErrors();
+    }
+
+    @Test
+    public void everyActionIsThere() {
+        for (String name : List.of("Dashboard", "Knowledge Graph", "Subsystem Map", "New Page", "New Sub-Page",
+                "Edit Page", "Rename Page", "Delete Page", "Sync Folder", "Refresh", "Show Templates",
+                "Save as Template", "Export Report", "Bold", "Italic", "Insert Reference")) {
+            assertNotNull(name, ghidra.action(name));
+        }
+    }
+
+    @Test
+    public void aNewPageIsWrittenSavedAndReopened() throws Exception {
+        ghidra.dialog("New Page", "New Page", d -> {
+            JComboBox<?> template = GhidraSession.find(d, JComboBox.class);
+            template.setSelectedIndex(0);
+            GhidraSession.find(d, JTextField.class).setText("Crypto");
+            GhidraSession.press(d, "OK");
+        });
+        GhidraSession.until("its editor opens", () -> ghidra.editor().isEditing());
+        type("AES keys are in **flash**.");
+        GhidraSession.ui(() -> {
+            if (ghidra.editor().isEditing()) { // or it lost the focus, which ends editing too
+                ghidra.pages().toggleEditMode();
+            }
+        });
+        GhidraSession.until("it's shown", () -> text().contains("AES keys are in flash."));
+
+        file.save(TaskMonitor.DUMMY);
+        ghidra.discard(program);
+        GhidraSession.until("the panel is empty", () -> ghidra.pages().program() == null);
+        program = ghidra.open(file);
+        KbPage again = page("Crypto");
+        assertEquals("AES keys are in **flash**.", again.getMarkdownBody().trim());
+    }
+
+    @Test
+    public void textBeingTypedIsKeptWhenTheProgramCloses() throws Exception {
+        select(net);
+        ghidra.run("Edit Page");
+        type("Not saved by hand. ");
+        GhidraSession.ui(() -> assertTrue(ghidra.panel().canCloseProgram(program)));
+        assertTrue(new PageService(program).loadAll().stream()
+                .anyMatch(p -> p.getMarkdownBody().contains("Not saved by hand.")));
+    }
+
+    @Test
+    public void aPageIsRenamedAndDeletedAndUndoBringsItBack() throws Exception {
+        select(net);
+        ghidra.dialog("Rename Page", "Rename Page", d -> {
+            GhidraSession.find(d, JTextField.class).setText("Network");
+            GhidraSession.press(d, "OK");
+        });
+        GhidraSession.until("renamed", () -> page("Network") != null);
+        assertTrue("links follow", page("Boot").getMarkdownBody().contains("[[page:Network"));
+
+        select(page("Network"));
+        ghidra.dialog("Delete Page", "Delete", d -> GhidraSession.press(d, "OK"));
+        GhidraSession.until("deleted", () -> ghidra.pages().pages().size() == 1);
+        GhidraSession.ui(() -> program.undo());
+        GhidraSession.until("back after undo", () -> page("Network") != null);
+    }
+
+    @Test
+    public void embedsAreDrawnAndFollowTheProgram() throws Exception {
+        select(boot);
+        GhidraSession.until("code, structure and disassembly", () -> text().contains("log_msg(")
+                && text().contains("version") && text().contains("ADD"));
+        JScrollBar bar = ((JScrollPane) GhidraSession.field(ghidra.editor(), "viewerScroll")).getVerticalScrollBar();
+        GhidraSession.ui(() -> bar.setValue(100));
+        change(() -> function("log_msg").setName("log_line", SourceType.USER_DEFINED));
+        GhidraSession.until("a callee's new name", () -> text().contains("log_line(") && !text().contains("log_msg("));
+        GhidraSession.until("it stays where it was scrolled to", () -> bar.getValue() == 100);
+        change(() -> function("add_five").setName("bump", SourceType.USER_DEFINED));
+        GhidraSession.until("its own new name", () -> text().contains("bump(") && !text().contains("add_five"));
+    }
+
+    @Test
+    public void aLinkGoesToTheListing() throws Exception {
+        select(boot);
+        GhidraSession.ui(() -> follow("function:add_five"));
+        GhidraSession.until("the Listing is there", () -> address(0x403000)
+                .equals(ghidra.tool.getService(CodeViewerService.class).getCurrentLocation().getAddress()));
+        GhidraSession.ui(() -> follow("page:Net"));
+        GhidraSession.until("the page opens", () -> shown("Net"));
+    }
+
+    @Test
+    public void marginIconsOpenPages() throws Exception {
+        MarkerService markers = ghidra.tool.getService(MarkerService.class);
+        GhidraSession.until("an icon in the Listing", () -> {
+            MarkerSet set = markers.getMarkerSet("Knowledge Base", program);
+            return set != null && set.contains(address(0x403000));
+        });
+        GhidraSession.ui(() -> ghidra.tool.getService(ghidra.app.services.GoToService.class)
+                .goTo(address(0x403000)));
+        JComponent[] margin = new JComponent[1];
+        GhidraSession.until("an icon in the Decompiler", () -> {
+            Object icons = GhidraSession.field(GhidraSession.field(ghidra.panel(), "mentionsController"), "margins");
+            margin[0] = (JComponent) GhidraSession.field(icons, "decompilerMargin");
+            return margin[0] != null && margin[0].isShowing() && iconAt(margin[0]) >= 0;
+        });
+        GhidraSession.ui(() -> doubleClick(margin[0], iconAt(margin[0])));
+        GhidraSession.until("its page opens", () -> shown("Boot"));
+    }
+
+    @Test
+    public void aPageBecomesATemplate() throws Exception {
+        select(net);
+        ghidra.dialog("Save as Template", "Save as Template", d -> {
+            GhidraSession.find(d, JTextField.class).setText("Driver");
+            GhidraSession.press(d, "OK");
+        });
+        assertEquals("templates aren't pages", 2, ghidra.pages().pages().size());
+        ghidra.dialog("New Page", "New Page", d -> {
+            JComboBox<?> template = GhidraSession.find(d, JComboBox.class);
+            for (int i = 0; i < template.getItemCount(); i++) {
+                if (template.getItemAt(i).toString().contains("Driver")) {
+                    template.setSelectedIndex(i);
+                }
+            }
+            GhidraSession.find(d, JTextField.class).setText("SPI");
+            GhidraSession.press(d, "OK");
+        });
+        assertEquals("Sends with [[function:uart_send]].", page("SPI").getMarkdownBody().trim());
+        ghidra.run("Show Templates");
+        GhidraSession.until("the folder is shown", () -> ghidra.tree().getSelectedPage() != null
+                && ghidra.tree().getSelectedPage().getId().equals(kb.model.UserTemplates.FOLDER_ID));
+        ghidra.run("Show Templates");
+    }
+
+    @Test
+    public void aReportIsExported() throws Exception {
+        Path folder = Files.createTempDirectory("kb-report");
+        Path report = folder.resolve("firmware.bin - Boot.md");
+        Preferences.setProperty("KnowledgeBase.exportFolder", folder.toString());
+        select(boot);
+        GhidraSession.answer(() -> {
+            // The file chooser opens inside the same action, after the dialog.
+            Thread chooser = new Thread(() -> choose(report));
+            chooser.start();
+            ghidra.action("Export Report").actionPerformed(new docking.DefaultActionContext(ghidra.panel()));
+        }, "Export Report", d -> {
+            GhidraSession.find(d, JRadioButton.class, b -> b.getText().contains("Boot")).doClick();
+            GhidraSession.press(d, "Export\u2026");
+        });
+        GhidraSession.until("the file is written", () -> Files.exists(report) && Files.size(report) > 0);
+        String text = Files.readString(report);
+        assertTrue(text, text.contains("log_msg()") && text.contains("FwHeader"));
+        assertFalse("only the chosen page", text.contains("Sends with"));
+    }
+
+    /** Accepts the name the file chooser suggests, once it's there. */
+    private static void choose(Path report) {
+        try {
+            GhidraSession.until("the file chooser", () -> {
+                JTextField name = fileName();
+                return name != null && name.getText().equals(report.getFileName().toString());
+            });
+            GhidraSession.ui(() -> GhidraSession.press(SwingUtilities.getWindowAncestor(fileName()), "Export"));
+        } catch (Throwable t) {
+            t.printStackTrace(System.out);
+        }
+    }
+
+    private static JTextField fileName() {
+        for (java.awt.Window w : java.awt.Window.getWindows()) {
+            JTextField name = !w.isShowing() ? null
+                    : GhidraSession.find(w, JTextField.class, f -> "filenameTextField".equals(f.getName()));
+            if (name != null) {
+                return name;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    public void graphMapAndDashboardOpen() throws Exception {
+        ghidra.run("Knowledge Graph");
+        GhidraSession.until("the graph's window", () -> ghidra.window("Knowledge Base Graphs") != null
+                && ghidra.window("Knowledge Base Graphs").getComponent().isShowing());
+        ghidra.run("Subsystem Map");
+        Thread.sleep(300);
+        ghidra.run("Dashboard");
+        GhidraSession.until("the dashboard", () -> ghidra.editor().isShowingDashboard() && !text().isBlank());
+        GhidraSession.ui(() -> ghidra.window("Knowledge Base Graphs").setVisible(false));
+    }
+
+    @Test
+    public void pagesAndAFolderKeepUpWithEachOther() throws Exception {
+        Path folder = Files.createTempDirectory("kb-sync");
+        GhidraSession.ui(() -> new SyncService(program).setFolderPath(folder.toString()));
+        ghidra.run("Refresh");
+        GhidraSession.until("a file for each page", () -> files(folder).size() == 2);
+        Path file = files(folder).stream().filter(p -> p.getFileName().toString().startsWith("Net")).findFirst().get();
+        Thread.sleep(1500); // past the moment in which a write could be our own
+        Files.writeString(file, Files.readString(file) + "\nAdded in another editor.\n");
+        GhidraSession.until("the edit comes in by itself",
+                () -> page("Net").getMarkdownBody().contains("Added in another editor."));
+        GhidraSession.ui(() -> new PageService(program).saveBody(page("Net"), "From Ghidra.", "me"));
+        GhidraSession.until("and goes out", () -> Files.readString(file).contains("From Ghidra."));
+        GhidraSession.ui(() -> new SyncService(program).disable());
+    }
+
+    @Test
+    public void optionsTakeEffectAtOnce() throws Exception {
+        MarkerService markers = ghidra.tool.getService(MarkerService.class);
+        GhidraSession.until("icons", () -> markers.getMarkerSet("Knowledge Base", program) != null);
+        var options = ghidra.tool.getOptions(KbOptions.CATEGORY);
+        GhidraSession.ui(() -> options.setBoolean(KbOptions.MARGIN_ICONS, false));
+        GhidraSession.until("no icons", () -> markers.getMarkerSet("Knowledge Base", program) == null);
+        GhidraSession.ui(() -> options.setBoolean(KbOptions.MARGIN_ICONS, true));
+        GhidraSession.until("icons again", () -> markers.getMarkerSet("Knowledge Base", program) != null);
+    }
+
+    @Test
+    public void thePluginCanBeRemovedAndAddedAgain() throws Exception {
+        GhidraSession.ui(() -> ghidra.tool.removePlugins(List.of(ghidra.plugin())));
+        GhidraSession.ui(() -> {
+            assertNull("the panel goes", ghidra.window("Knowledge Base"));
+            assertNull("the graphs go", ghidra.window("Knowledge Base Graphs"));
+            assertTrue("the actions go",
+                    ghidra.tool.getAllActions().stream().noneMatch(a -> a.getOwner().equals("KB")));
+        });
+        GhidraSession.ui(() -> assertNull(ghidra.tool.getService(MarkerService.class)
+                .getMarkerSet("Knowledge Base", program)));
+        GhidraSession.ui(() -> ghidra.tool.addPlugins(List.of(KnowledgeBasePlugin.class.getName())));
+        GhidraSession.until("the pages are back", () -> ghidra.pages().pages().size() == 2);
+    }
+
+    // ----------------------------------------------------------------
+
+    private void select(KbPage page) throws Exception {
+        GhidraSession.ui(() -> ghidra.tree().selectPage(page.getId()));
+        GhidraSession.until(page.getTitle() + " is shown", () -> shown(page.getTitle()));
+    }
+
+    private boolean shown(String title) throws Exception {
+        KbPage page = (KbPage) GhidraSession.field(ghidra.editor(), "shownPage");
+        return page != null && page.getTitle().equals(title) && !ghidra.editor().isShowingDashboard();
+    }
+
+    private KbPage page(String title) throws Exception {
+        return new PageService(program).loadAll().stream().filter(p -> p.getTitle().equals(title)).findFirst()
+                .orElse(null);
+    }
+
+    private void type(String text) throws Exception {
+        GhidraSession.ui(() -> ((JTextArea) GhidraSession.field(ghidra.editor(), "editorArea"))
+                .replaceSelection(text));
+    }
+
+    private String text() throws Exception {
+        JEditorPane pane = (JEditorPane) GhidraSession.field(ghidra.editor(), "viewerPane");
+        return pane.getDocument().getText(0, pane.getDocument().getLength());
+    }
+
+    /** Clicks the first link to this target in the page shown. */
+    private void follow(String target) throws Exception {
+        JEditorPane pane = (JEditorPane) GhidraSession.field(ghidra.editor(), "viewerPane");
+        var links = ((javax.swing.text.html.HTMLDocument) pane.getDocument())
+                .getIterator(javax.swing.text.html.HTML.Tag.A);
+        for (; links.isValid(); links.next()) {
+            String href = (String) links.getAttributes().getAttribute(javax.swing.text.html.HTML.Attribute.HREF);
+            if (href != null && href.contains(target.substring(target.indexOf(':') + 1))) {
+                pane.fireHyperlinkUpdate(new HyperlinkEvent(pane, HyperlinkEvent.EventType.ACTIVATED, null, href));
+                return;
+            }
+        }
+        throw new AssertionError("No link to " + target);
+    }
+
+    private Address address(long offset) {
+        return program.getAddressFactory().getDefaultAddressSpace().getAddress(offset);
+    }
+
+    private ghidra.program.model.listing.Function function(String name) {
+        return kb.storage.KbTargets.findFunction(program, name);
+    }
+
+    private void change(TestProgram.Work work) throws Exception {
+        GhidraSession.ui(() -> {
+            int tx = program.startTransaction("test");
+            try {
+                work.run();
+            } finally {
+                program.endTransaction(tx, true);
+            }
+        });
+    }
+
+    private static List<Path> files(Path folder) throws Exception {
+        try (Stream<Path> all = Files.walk(folder)) {
+            return all.filter(p -> p.toString().endsWith(".md")).toList();
+        }
+    }
+
+    /** Where the margin's first icon is; -1 if it has none. */
+    private static int iconAt(JComponent margin) {
+        for (int y = 0; y < margin.getHeight(); y += 2) {
+            if (margin.getToolTipText(new MouseEvent(margin, 0, 0, 0, 3, y, 0, false)) != null) {
+                return y;
+            }
+        }
+        return -1;
+    }
+
+    private static void doubleClick(Component c, int y) {
+        MouseEvent e = new MouseEvent(c, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(),
+                InputEvent.BUTTON1_DOWN_MASK, 5, y, 2, false, MouseEvent.BUTTON1);
+        for (MouseListener l : c.getMouseListeners()) {
+            l.mouseClicked(e);
+        }
+    }
+}

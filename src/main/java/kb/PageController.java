@@ -995,7 +995,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         return embeds.get(embed);
     }
 
+    /** The panel is going away, perhaps with a program still open. */
     void dispose() {
+        programClosed();
         embeds.dispose();
     }
 

@@ -1,0 +1,56 @@
+name: Upgrade samples
+
+# Makes test programs for UpgradeTest with older releases' own code, and commits
+# them to the branch it's run on. Add one after each release that changes what is
+# stored. They're made with the oldest supported Ghidra, or older ones couldn't
+# open them.
+
+on:
+  push:
+    branches: [kb-trial]
+  workflow_dispatch:
+    inputs:
+      releases:
+        description: Releases, e.g. "v0.10.0 v0.11.0"
+        required: true
+
+permissions:
+  contents: write   # commit the samples
+
+jobs:
+  make:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-ghidra
+        with:
+          ghidra: "11.4.3"
+          java: "21"
+          token: ${{ github.token }}
+
+      - name: Make them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASES: v0.1.0 v0.3.3 v0.4.6 v0.5.0 v0.6.0 v0.10.0
+        run: |
+          set -euo pipefail
+          for release in $RELEASES; do
+            mkdir -p "$RUNNER_TEMP/$release"
+            # Any of its zips: they hold the same code.
+            name=$(gh release view "$release" --json assets --jq '[.assets[].name | select(endswith("_PUBLIC.zip"))][0]')
+            gh release download "$release" --pattern "$name" --output "$RUNNER_TEMP/$release/extension.zip"
+            unzip -q -j "$RUNNER_TEMP/$release/extension.zip" GhidraKB/lib/GhidraKB.jar -d "$RUNNER_TEMP/$release"
+            ./gradlew makeSample "-PsampleJar=$RUNNER_TEMP/$release/GhidraKB.jar" "-PsampleVersion=$release" --console=plain
+          done
+          ls -l src/test/resources/samples
+
+      - name: Commit them
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/test/resources/samples
+          git commit -m "Upgrade samples"
+          git push

@@ -34,9 +34,15 @@ public final class KbVersion {
         return VERSION;
     }
 
-    /** For showing: "v0.10.0", or "dev build" for one that isn't a release. */
     public static String label() {
-        return VERSION.startsWith("v") ? VERSION : "dev build";
+        return label(VERSION);
+    }
+
+    /** For showing: "v0.10.0" and "v0.11.0-rc.1" as they are, "dev build" for
+     *  one that isn't a release, with its commit if it has one. */
+    static String label(String version) {
+        return version.startsWith("v") ? version
+                : version.startsWith("dev-") ? "dev build " + version.substring(4) : "dev build";
     }
 
     private static String read() {

@@ -132,5 +132,8 @@ public final class TestProgram implements AutoCloseable {
     @Override
     public void close() {
         builder.dispose();
+        if (!program.isClosed() && program.isUsedBy(this)) {
+            program.release(this);
+        }
     }
 }
