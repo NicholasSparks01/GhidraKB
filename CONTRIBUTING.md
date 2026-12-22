@@ -100,7 +100,8 @@ python3 .github/scripts/install-check/install-check.py dist/<zip> dev
 - Make sure `./gradlew test` passes and `./gradlew buildExtension` succeeds.
 - `main` only takes pull requests whose **All checks** passed: the built zip is
   tested, installed and used in every supported Ghidra on Linux, and in the
-  newest one on Windows and macOS.
+  newest one on Windows and macOS. (If GitHub has no Mac to run it on, a pull
+  request can go ahead; a release can't.)
 - A new or updated dependency needs its checksum recorded:
   `./gradlew --write-verification-metadata sha256 help testClasses`.
 
