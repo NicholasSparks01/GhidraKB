@@ -145,6 +145,32 @@ public class PageHistoryTest {
         assertEquals("v6", versions.get(versions.size() - 1).page().getMarkdownBody());
     }
 
+    /** Changes within a millisecond, or after someone whose clock is ahead. */
+    @Test
+    public void versionsAreInTheOrderTheyWereMade() {
+        page.setLastModifiedAt(System.currentTimeMillis() + 3_600_000);
+        pages.saveBody(page, "0", "bob", PageHistory.newSession());
+        for (int i = 1; i <= 15; i++) {
+            pages.saveBody(page, String.valueOf(i), "ann", PageHistory.newSession());
+        }
+        assertEquals("15 / 14 / 13 / 12 / 11 / 10 / 9 / 8 / 7 / 6 / 5 / 4 / 3 / 2 / 1 / 0 / First.", texts());
+    }
+
+    /** A synced file can be older than everything in the history. */
+    @Test
+    public void anOldDateDoesntLoseAVersion() throws Exception {
+        for (int i = 1; i <= PageHistory.KEPT + 5; i++) {
+            edit(PageHistory.newSession(), "v" + i);
+        }
+        page.setMarkdownBody("From an old file.");
+        page.setLastModifiedAt(1_600_000_000_000L);
+        t.change(() -> new KbPageStore(t.program).save(page));
+        assertTrue(texts(), texts().contains("From an old file."));
+        edit(PageHistory.newSession(), "New.");
+        assertTrue(texts(), texts().contains("From an old file."));
+        assertEquals(PageHistory.KEPT, pages.history(page.getId()).size());
+    }
+
     @Test
     public void restoringAndDiscarding() {
         String session = PageHistory.newSession();

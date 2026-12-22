@@ -142,7 +142,10 @@ public final class PageHistory {
             have.removeIf(v -> v.key().equals(added.key()));
             have.add(added);
         }
-        have.sort(Comparator.comparingLong(Version::when).reversed());
+        // The two at hand stay, whatever their dates say (a synced file's can
+        // be old).
+        have.sort(Comparator.comparing((Version v) -> v.isCurrent(before) || v.isCurrent(after))
+                .thenComparingLong(Version::when).reversed());
         for (Version old : have.subList(Math.min(KEPT, have.size()), have.size())) {
             options.removeOption(old.key());
             keysOf(id).remove(old.key());
