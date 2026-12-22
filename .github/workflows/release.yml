@@ -1,31 +1,25 @@
 name: Release
 
-# Releases are made on purpose, in two steps, both run from main:
+# Releases are made on purpose, in two runs of this workflow. Which one it is
+# depends on what it's run from ("Use workflow from"):
 #
-#   candidate  Builds what's on main as vX.Y.Z-rc.N, runs all checks, and publishes
-#              it as a pre-release whose notes end in a short checklist.
-#   stable     Builds that candidate's commit as vX.Y.Z, runs all checks again, and
-#              publishes it as the latest release. Tick "checklist" to say someone
-#              went through it.
+#   main                 A candidate: builds what's on main as vX.Y.Z-rc.N, runs all
+#                        checks, and publishes it as a pre-release whose notes hold a
+#                        short checklist.
+#   that candidate's tag The release: builds the same commit as vX.Y.Z, runs all
+#                        checks again, and publishes it as the latest release. Tick
+#                        "checklist" to say someone went through it.
 #
 # See .github/scripts/plan-release.sh for how versions are chosen.
 
 on:
   workflow_dispatch:
     inputs:
-      kind:
-        description: What to publish
-        type: choice
-        options: [candidate, stable]
-        default: candidate
       version:
-        description: "candidate: a version of your choice, e.g. 1.0.0 (empty: the next one)"
-        required: false
-      candidate:
-        description: "stable: the candidate to publish, e.g. v0.11.0-rc.1"
+        description: "From main: a version of your choice, e.g. 1.0.0 (empty: the next one)"
         required: false
       checklist:
-        description: "stable: the candidate's checklist was gone through"
+        description: "From a candidate's tag: its checklist was gone through"
         type: boolean
         default: false
 
@@ -38,11 +32,9 @@ concurrency:
 
 jobs:
   plan:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.plan.outputs.version }}
-      commit: ${{ steps.plan.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,24 +42,28 @@ jobs:
           persist-credentials: false
       - id: plan
         env:
-          KIND: ${{ inputs.kind }}
           VERSION: ${{ inputs.version }}
-          CANDIDATE: ${{ inputs.candidate }}
           CHECKLIST: ${{ inputs.checklist }}
         run: |
           set -euo pipefail
-          if [ "$KIND" = stable ] && [ "$CHECKLIST" != true ]; then
-            echo "Go through the checklist in $CANDIDATE's notes first, then tick the box." >&2
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            bash .github/scripts/plan-release.sh candidate "$VERSION"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$CHECKLIST" != true ]; then
+              echo "Go through the checklist in $GITHUB_REF_NAME's notes first, then tick the box." >&2
+              exit 1
+            fi
+            bash .github/scripts/plan-release.sh stable "$GITHUB_REF_NAME"
+          else
+            echo "Run this from main (a candidate) or from a candidate's tag (the release)." >&2
             exit 1
           fi
-          bash .github/scripts/plan-release.sh "$KIND" "$([ "$KIND" = stable ] && echo "$CANDIDATE" || echo "$VERSION")"
 
   checks:
     needs: plan
     uses: ./.github/workflows/checks.yml
     with:
       version: ${{ needs.plan.outputs.version }}
-      ref: ${{ needs.plan.outputs.commit }}
 
   publish:
     needs: [plan, checks]
@@ -79,13 +75,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      KIND: ${{ inputs.kind }}
       VERSION: ${{ needs.plan.outputs.version }}
-      COMMIT: ${{ needs.plan.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -99,6 +92,6 @@ jobs:
           bash .github/scripts/plan-release.sh notes "$VERSION" > "$RUNNER_TEMP/plan"
           notes=$(sed -n 's/^notes_file=//p' "$RUNNER_TEMP/plan")
           kind=--latest
-          [ "$KIND" = stable ] || kind=--prerelease
-          gh release create "$VERSION" dist/* $kind --target "$COMMIT" --title "GhidraKB $VERSION" --notes-file "$notes"
+          [[ "$VERSION" != *-rc.* ]] || kind=--prerelease
+          gh release create "$VERSION" dist/* $kind --target "$GITHUB_SHA" --title "GhidraKB $VERSION" --notes-file "$notes"
           echo "Published $GITHUB_SERVER_URL/$GH_REPO/releases/tag/$VERSION" >> "$GITHUB_STEP_SUMMARY"

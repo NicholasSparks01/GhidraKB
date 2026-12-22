@@ -53,6 +53,10 @@ runs:
           echo "Ghidra $GHIDRA_VERSION isn't the expected file: its SHA-256 is $found, not $SHA256" >&2
           exit 1
         fi
-        unzip -q "$dir"/ghidra_*.zip -d "$dir"
+        if command -v unzip > /dev/null; then
+          unzip -q "$dir"/ghidra_*.zip -d "$dir"
+        else # Windows; "jar" would lose what's executable elsewhere
+          (cd "$dir" && jar xf ghidra_*.zip)
+        fi
         rm "$dir"/ghidra_*.zip
         echo "GHIDRA_INSTALL_DIR=$(echo "$dir"/ghidra_*_PUBLIC)" >> "$GITHUB_ENV"

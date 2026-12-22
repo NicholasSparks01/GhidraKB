@@ -20,6 +20,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -181,9 +182,12 @@ public class UpgradeTest {
         return result;
     }
 
-    /** Opens it as Ghidra would when asked to upgrade it. */
+    /** Opens a copy as Ghidra would when asked to upgrade it. A copy, because
+     *  the upgrade is saved to the file, and older Ghidras then can't open it. */
     private ProgramDB open(File file) throws Exception {
-        PackedDatabase packed = PackedDatabase.getPackedDatabase(file, true, TaskMonitor.DUMMY);
+        File copy = new File(folder.newFolder(), file.getName());
+        Files.copy(file.toPath(), copy.toPath());
+        PackedDatabase packed = PackedDatabase.getPackedDatabase(copy, true, TaskMonitor.DUMMY);
         DBHandle handle = packed.openForUpdate(TaskMonitor.DUMMY);
         ProgramDB program = new ProgramDB(handle, OpenMode.UPGRADE, TaskMonitor.DUMMY, this);
         if (program.isChanged()) { // by Ghidra's own upgrade

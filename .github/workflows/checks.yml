@@ -16,10 +16,6 @@ on:
         description: What the build says it is (empty for dev-<commit>)
         type: string
         default: ""
-      ref:
-        description: What to build (empty for the commit that started this)
-        type: string
-        default: ""
     outputs:
       version:
         value: ${{ jobs.plan.outputs.version }}
@@ -42,7 +38,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
       - id: plan
         env:
@@ -63,7 +58,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -112,7 +106,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/setup-ghidra
@@ -181,7 +174,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: ./.github/actions/setup-ghidra
@@ -199,8 +191,9 @@ jobs:
         run: |
           set -euo pipefail
           temp="${RUNNER_TEMP//\\//}"
-          unzip -q -j "$temp"/extension/*.zip GhidraKB/lib/GhidraKB.jar -d "$temp/built"
-          ./gradlew test "-PkbJar=$temp/built/GhidraKB.jar" --console=plain
+          mkdir "$temp/built"
+          (cd "$temp/built" && jar xf "$temp"/extension/*.zip GhidraKB/lib/GhidraKB.jar)
+          ./gradlew test "-PkbJar=$temp/built/GhidraKB/lib/GhidraKB.jar" --console=plain
 
       - name: Install the zip, write a page, and reopen it
         env:
@@ -215,7 +208,7 @@ jobs:
 
       - name: Interface tests in a real CodeBrowser
         run: |
-          ./gradlew uiTest -PuiTests=PanelUiTest "-PkbJar=${RUNNER_TEMP//\\//}/built/GhidraKB.jar" --console=plain
+          ./gradlew uiTest -PuiTests=PanelUiTest "-PkbJar=${RUNNER_TEMP//\\//}/built/GhidraKB/lib/GhidraKB.jar" --console=plain
 
       - name: Upload reports
         if: failure()

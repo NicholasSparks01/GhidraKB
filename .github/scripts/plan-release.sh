@@ -10,7 +10,7 @@
 # Unless given, a candidate's version is the last release's with PATCH bumped, or
 # MINOR or MAJOR if a commit since then has "#minor" or "#major" in its message.
 #
-# Writes version, commit and notes_file as key=value lines to $GITHUB_OUTPUT when
+# Writes version and notes_file as key=value lines to $GITHUB_OUTPUT when
 # set, otherwise to stdout. ("notes" and "development" always go to stdout.)
 
 set -euo pipefail
@@ -113,8 +113,7 @@ case "$command" in
         latest=$(git tag --list "$target-rc.*" | sed 's/.*-rc\.//' | sort -n | tail -1)
         version="$target-rc.$((${latest:-0} + 1))"
         write_notes "$version" HEAD "$last"
-        emit version "$version"
-        emit commit "$(git rev-parse HEAD)" ;;
+        emit version "$version" ;;
 
     stable)
         [[ "$argument" =~ $candidate_version ]] || fail "Which candidate? (e.g. v1.0.0-rc.2)"
@@ -126,8 +125,7 @@ case "$command" in
         latest=$(git tag --list "$version-rc.*" | sed 's/.*-rc\.//' | sort -n | tail -1)
         [ "$argument" = "$version-rc.$latest" ] || fail "There's a newer candidate: $version-rc.$latest"
         write_notes "$version" "$commit" "$(last_stable "$commit")"
-        emit version "$version"
-        emit commit "$commit" ;;
+        emit version "$version" ;;
 
     *) fail "Unknown: $command" ;;
 esac

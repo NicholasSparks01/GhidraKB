@@ -122,13 +122,13 @@ replaces the files of the
 [`dev` pre-release](https://github.com/NicholasSparks01/GhidraKB/releases/tag/dev).
 The panel shows the commit it was built from.
 
-**Releasing** is two runs of the **Release** workflow, from `main`:
+**Releasing** is two runs of the **Release** workflow:
 
-1. *candidate* publishes `vX.Y.Z-rc.1` as a pre-release. Its notes end in a
-   [short checklist](.github/release-checklist.md): go through it in your own
-   Ghidra. If something's wrong, fix it and make another candidate.
-2. *stable*, with that candidate's tag and the *checklist* box ticked, builds the
-   same commit as `vX.Y.Z` and makes it the latest release.
+1. From `main`: publishes a candidate, `vX.Y.Z-rc.1`, as a pre-release. Its notes
+   have a [short checklist](.github/release-checklist.md): go through it in your
+   own Ghidra. If something's wrong, fix it and make another candidate.
+2. From that candidate's tag, with *checklist* ticked: builds the same commit as
+   `vX.Y.Z` and makes it the latest release.
 
 The next version bumps the patch number, or the minor or major one if a commit
 since the last release has `#minor` or `#major` in its message; or enter one
