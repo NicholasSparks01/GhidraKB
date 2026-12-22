@@ -21,7 +21,7 @@ gets another label; a new GhidraKB release is only needed if something broke.
 
 | Version | Work | Done when |
 |---|---|---|
-| **0.10** One build | Single build, labelled copies, GhidraKB's own version shown in the panel | The same file passes on all supported versions |
+| **0.10** One build (released) | Single build, labelled copies, GhidraKB's own version shown in the panel | The same file passes on all supported versions |
 | **0.11** Release safety | [Testing and CI](#testing-and-ci), below | A broken zip, upgrade or panel can't be released |
 | **0.12** Stable base | Storage version marker, page history, scripting API | Older sample programs open with nothing lost |
 | **0.13** MCP: read | Server, setup screen, read tools | MCP's conformance tests pass, and it works in Claude Code and one other client |
@@ -40,19 +40,25 @@ tools stay compatible until 2.0.
 
 ## Testing and CI
 
-| Gap | Fix |
-|---|---|
-| The finished zip is never installed in Ghidra | Install it in each version, then create, save and reopen a page |
-| No interface tests in the repo | Run the real panel, editor, margins and dialogs on a virtual display in CI |
-| No upgrade tests | Keep sample programs saved by older releases and open them in every build |
-| Shared-project merging is documented but untested | Test check-in and merge with two users on a local Ghidra Server |
-| Linux only | Add Windows and macOS, mainly for folder sync |
-| `main` is unprotected | Require passing checks before merging |
-| Few supply-chain checks | Verify the Ghidra download, pin CI actions, scan code and dependencies, publish checksums and signed build records |
+In place from 0.11. Before a change is merged, and again before anything is
+published, the built zip has to pass:
 
-**Releasing** changes along with this: each push to `main` updates a development
-build, and a stable release is a deliberate step -- a release candidate, a short
-manual checklist, then publishing.
+| Check | Where |
+|---|---|
+| Unit tests, on the exact build that ships | Every supported Ghidra |
+| Installing the zip, then writing, saving and reopening a page | Every supported Ghidra |
+| The panel, editor, margins and dialogs in a real CodeBrowser | Every supported Ghidra |
+| Programs saved by older releases, back to 0.1.0 | Every supported Ghidra |
+| Check-in and merge with two users on a Ghidra Server | Every supported Ghidra |
+| All but the last on other systems | Windows and macOS, newest Ghidra |
+| Code scanning, and known vulnerabilities in dependencies | Every pull request |
+
+Downloads (Ghidra, Gradle, libraries) are checked against recorded checksums, CI
+actions are pinned, and releases come with checksums and signed build records.
+
+**Releasing** is a deliberate step: each merge to `main` updates a development
+build, and a stable release goes through a release candidate and a short manual
+checklist. [CONTRIBUTING.md](CONTRIBUTING.md#releases) has the steps.
 
 ## 1.0 features
 

@@ -61,10 +61,29 @@ silently corrupt or drop a user's notes:
 - `kb.LinkageTest` -- everything the compiled classes use exists in the Ghidra
   the tests run on, including what only a dialog uses
 
+- `kb.UpgradeTest` -- programs saved by older releases open with everything in
+  them, and survive being edited by this version
+
 If you change any of these, please add or update a test. Logic that needs a
-`Program` can have one: `kb.TestProgram` is a small real one, in memory. The
-panel and windows themselves aren't covered; try those changes by hand in
-Ghidra and describe what you did in the PR.
+`Program` can have one: `kb.TestProgram` is a small real one, in memory.
+
+The panel, its dialogs and the margin icons are tested in a real CodeBrowser,
+and shared projects with two users on a real Ghidra Server (`src/uiTest`):
+
+```
+./gradlew uiTest                            # everything; opens windows for a minute
+./gradlew uiTest -PuiTests=PanelUiTest      # one class
+```
+
+They use a settings folder of their own, not yours. Leave the mouse and keyboard
+alone while they run: taking the focus away can fail them.
+
+To install a finished zip in Ghidra and use it, again without touching your own
+settings:
+
+```
+python3 .github/scripts/install-check/install-check.py dist/<zip> dev
+```
 
 ## Coding conventions
 
@@ -79,13 +98,13 @@ Ghidra and describe what you did in the PR.
 
 - Keep PRs focused on one change.
 - Make sure `./gradlew test` passes and `./gradlew buildExtension` succeeds.
-- Note which Ghidra version you built and tested against.
+- `main` only takes pull requests whose **All checks** passed: the built zip is
+  tested, installed and used in every supported Ghidra on Linux, and in the
+  newest one on Windows and macOS.
+- A new or updated dependency needs its checksum recorded:
+  `./gradlew --write-verification-metadata sha256 help testClasses`.
 
 ## Releases
-
-Releases are automatic. Every push to `main` that passes CI and changes
-something that ships becomes a GitHub Release: the commit is tagged
-`vMAJOR.MINOR.PATCH`, with a zip for each supported Ghidra version attached.
 
 There is one build. It's compiled against the oldest supported Ghidra, and the
 tests run on that jar with each version in `.github/ghidra-versions.json` (and
@@ -95,22 +114,38 @@ whose version isn't its own. So don't use anything the oldest one lacks: it
 won't compile in CI. To run the tests on a jar yourself, as CI does:
 
 ```
-./gradlew test -PkbJar=/path/to/GhidraKB.jar
+./gradlew test uiTest -PkbJar=/path/to/GhidraKB.jar
 ```
+
+**Development build.** Each merge to `main` that changes more than documents
+replaces the files of the
+[`dev` pre-release](https://github.com/NicholasSparks01/GhidraKB/releases/tag/dev).
+The panel shows the commit it was built from.
+
+**Releasing** is two runs of the **Release** workflow, from `main`:
+
+1. *candidate* publishes `vX.Y.Z-rc.1` as a pre-release. Its notes end in a
+   [short checklist](.github/release-checklist.md): go through it in your own
+   Ghidra. If something's wrong, fix it and make another candidate.
+2. *stable*, with that candidate's tag and the *checklist* box ticked, builds the
+   same commit as `vX.Y.Z` and makes it the latest release.
+
+The next version bumps the patch number, or the minor or major one if a commit
+since the last release has `#minor` or `#major` in its message; or enter one
+yourself. To preview it, run `.github/scripts/plan-release.sh candidate`.
+
+Each release has a `SHA256SUMS` file and a signed record of the workflow run that
+built it, which `gh attestation verify <zip> --repo NicholasSparks01/GhidraKB`
+checks.
+
+After a release that changes what's stored in a program, run the **Upgrade
+samples** workflow for it on a branch. It saves a test program with that release's
+own code, which `UpgradeTest` opens from then on.
 
 When a new Ghidra comes out, run the **Add a Ghidra version** workflow. It tests
 the latest release's build on it and, with *publish* ticked, adds a zip labelled
-for it to that release. Then add the version to `.github/ghidra-versions.json`.
-
-Pushes that only
-touch docs or CI (`*.md`, `LICENSE`, `.github/`, `.gitattributes`,
-`.gitignore`) don't release; their commits appear in the next release's
-notes.
-
-Each release bumps the patch number. Put `#minor` or `#major` in a commit
-message to bump that part instead, or `[skip release]` in the last commit
-of a push to hold the release back. To preview what the next release would
-be, run `.github/scripts/plan-release.sh` locally.
+for it to that release. Then add the version, with its download's SHA-256, to
+`.github/ghidra-versions.json`.
 
 By contributing, you agree that your contributions are licensed under the
 project's [Apache License 2.0](LICENSE).

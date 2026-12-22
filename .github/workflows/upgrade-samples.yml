@@ -6,8 +6,6 @@ name: Upgrade samples
 # open them.
 
 on:
-  push:
-    branches: [kb-trial]
   workflow_dispatch:
     inputs:
       releases:
@@ -33,7 +31,7 @@ jobs:
       - name: Make them
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASES: v0.1.0 v0.3.3 v0.4.6 v0.5.0 v0.6.0 v0.10.0
+          RELEASES: ${{ inputs.releases }}
         run: |
           set -euo pipefail
           for release in $RELEASES; do

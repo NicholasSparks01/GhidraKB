@@ -61,9 +61,8 @@ tasks.named('buildExtension') {
 //
 // These tests cover the logic -- above all the parts where a subtle bug would
 // silently corrupt or drop a user's notes. Those that need a Program use
-// kb.TestProgram, a small in-memory one. Anything needing a running tool belongs
-// in Ghidra's own integration-test harness, which is out of scope for this
-// lightweight suite.
+// kb.TestProgram, a small in-memory one. What needs a running tool is in the
+// interface tests, below.
 repositories {
     mavenCentral()
 }
