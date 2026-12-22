@@ -21,6 +21,7 @@ import ghidra.program.model.listing.Program;
 import kb.model.KbPage;
 import kb.model.KbReference;
 import kb.model.PageLinks;
+import kb.model.UserTemplates;
 
 import java.util.HashSet;
 import java.util.Iterator;
@@ -61,6 +62,9 @@ public final class LinkChecker implements Predicate<KbReference> {
             return false;
         }
         String target = ref.getTarget();
+        if (UserTemplates.hasPlaceholder(target)) {
+            return true; // in a template, filled in when it's used
+        }
         try {
             return switch (ref.getType()) {
                 case PAGE -> pageIndex().find(target) != null;

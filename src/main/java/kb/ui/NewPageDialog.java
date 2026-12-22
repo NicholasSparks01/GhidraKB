@@ -17,6 +17,7 @@ package kb.ui;
 
 import kb.model.PageTemplates;
 import kb.model.PageTemplates.Template;
+import kb.model.UserTemplates;
 
 import javax.swing.BorderFactory;
 import javax.swing.JComboBox;
@@ -31,6 +32,7 @@ import java.awt.Component;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.util.List;
 
 /** Asks for a new page's title and template. */
 public final class NewPageDialog {
@@ -46,23 +48,20 @@ public final class NewPageDialog {
 
     /**
      * Shows the dialog. {@code parentTitle} (may be null) names the page
-     * the new one goes under. Returns null if cancelled or left untitled.
+     * the new one goes under. It starts on the template called
+     * {@code startOn} (null: the last one used). Returns null if cancelled
+     * or left untitled.
      */
-    public static Choice show(Component parent, String parentTitle, PageTemplates.Context ctx) {
-        return show(parent, parentTitle, ctx, null);
-    }
-
-    /** As {@link #show(Component, String, PageTemplates.Context)}, starting
-     *  on {@code template} (null: the last one used). */
-    public static Choice show(Component parent, String parentTitle, PageTemplates.Context ctx,
-            Template template) {
+    public static Choice show(Component parent, String heading, String parentTitle, PageTemplates.Context ctx,
+            List<Template> templates, String startOn) {
         JTextField titleField = new JTextField(28);
-        JComboBox<Template> templateBox = new JComboBox<>(PageTemplates.ALL.toArray(new Template[0]));
+        JComboBox<Template> templateBox = new JComboBox<>(templates.toArray(new Template[0]));
         JLabel description = new JLabel(" ");
         description.setForeground(KbTheme.muted());
 
-        String last = ghidra.framework.preferences.Preferences.getProperty(TEMPLATE_PREF);
-        templateBox.setSelectedItem(template != null ? template : PageTemplates.named(last));
+        Template first = UserTemplates.find(templates, startOn != null ? startOn
+                : ghidra.framework.preferences.Preferences.getProperty(TEMPLATE_PREF));
+        templateBox.setSelectedItem(first != null ? first : templates.get(0));
 
         // A template can suggest a title (e.g. the cursor's function); fill
         // it in only while the user hasn't typed one of their own.
@@ -128,7 +127,7 @@ public final class NewPageDialog {
         });
 
         int result = JOptionPane.showConfirmDialog(parent, panel,
-                parentTitle == null ? "New Page" : "New Sub-Page",
+                heading,
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         String title = titleField.getText().trim();
         if (result != JOptionPane.OK_OPTION || title.isEmpty()) {

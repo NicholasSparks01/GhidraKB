@@ -20,6 +20,7 @@ import ghidra.framework.model.DomainObjectChangedEvent;
 import ghidra.framework.model.DomainObjectEvent;
 import ghidra.framework.model.DomainObjectListener;
 import ghidra.framework.plugintool.PluginTool;
+import ghidra.framework.preferences.Preferences;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
@@ -54,6 +55,7 @@ import kb.ui.DashboardRenderer;
 import ghidra.util.task.TaskMonitor;
 import javax.swing.SwingWorker;
 import kb.model.PageTemplates;
+import kb.model.UserTemplates;
 import kb.ui.NewPageDialog;
 import ghidra.program.model.listing.Function;
 import java.time.LocalDate;
@@ -83,6 +85,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
      *  keystroke, short enough that a crash or panel close loses at most a
      *  fraction of a second of typing. */
     private static final int AUTOSAVE_DELAY_MS = 700;
+
+    private static final String SHOW_TEMPLATES_PREF = "KnowledgeBase.showTemplates";
 
     private static final String NO_PROGRAM =
             "No program open\n\nOpen a program in the CodeBrowser to see its Knowledge Base.";
@@ -127,7 +131,12 @@ public class PageController implements TreeController.SelectionListener, KbPageT
      *  refresh() skips the folder scan while they're unchanged. */
     private Program syncedProgram;
     private long syncedModification = -1;
+    /** The Knowledge Base's pages: everything stored except templates. */
     private List<KbPage> allPages = List.of();
+    /** The templates folder and what's in it (see UserTemplates). */
+    private List<KbPage> templatePages = List.of();
+    private boolean showTemplates = Boolean.parseBoolean(
+            Preferences.getProperty(SHOW_TEMPLATES_PREF, "false"));
 
     // [[ completion lists for the open program, and the Listing/Decompiler
     // cursor (offered first for address links).
@@ -182,6 +191,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             linkSuggestions = null;
             cursorAddress = null;
             allPages = List.of();
+            templatePages = List.of();
             if (graphs != null) {
                 graphs.programChanged();
             }
@@ -267,7 +277,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (program == null || program.isClosed()) {
             return;
         }
-        if (snapshot(new PageService(program).loadAll()).equals(snapshot(allPages))) {
+        if (snapshot(new PageService(program).loadAll()).equals(snapshot(storedPages()))) {
             return;
         }
         refresh();
@@ -360,6 +370,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         this.program = null;
         this.syncService = null;
         allPages = List.of();
+        templatePages = List.of();
         if (graphs != null) {
             graphs.programChanged();
         }
@@ -393,8 +404,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         KbPage previouslySelected = treeController.getSelectedPage();
         String previouslySelectedId = previouslySelected == null ? null : previouslySelected.getId();
 
-        allPages = new PageService(program).loadAll();
-        treeController.setPages(allPages);
+        UserTemplates.Split stored = UserTemplates.split(new PageService(program).loadAll());
+        allPages = stored.pages();
+        templatePages = stored.templates();
+        List<KbPage> listed = showTemplates ? storedPages() : allPages;
+        treeController.setPages(listed);
         mentionsController.pagesChanged(allPages);
         if (graphs != null) {
             graphs.pagesChanged();
@@ -402,13 +416,15 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         statusBar.setPageCount(allPages.size());
         statusBar.setSyncFolder(syncService.isConfigured() ? syncService.getFolderPath() : null);
 
-        if (allPages.isEmpty()) {
+        boolean selectedStillThere = previouslySelectedId != null
+                && listed.stream().anyMatch(p -> p.getId().equals(previouslySelectedId));
+        if (allPages.isEmpty() && !selectedStillThere) {
             editorController.showEmptyState(
                     "Start your Knowledge Base\n\nCreate the first page with the New Page button above,"
                             + "\nor right-click in the page list.");
         } else if (previouslySelectedId == null) {
             showDashboard();
-        } else if (allPages.stream().anyMatch(p -> p.getId().equals(previouslySelectedId))) {
+        } else if (selectedStillThere) {
             // selectedPage is otherwise a stale snapshot from the load
             // before this one -- re-selecting re-fires the tree selection
             // listener, which re-renders the viewer/breadcrumb/tags panels
@@ -428,23 +444,30 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     }
 
     /** Creates a page, with templates filled in for the function at
-     *  {@code at} (null: none) and the dialog starting on {@code template}
-     *  (null: the last one used). */
-    private void createPage(String parentId, Address at, PageTemplates.Template template) {
+     *  {@code at} (null: none) and the dialog starting on the template
+     *  called {@code template} (null: the last one used). A page made in
+     *  the templates folder is a template itself, so starting it from
+     *  another keeps that one's placeholders. */
+    private void createPage(String parentId, Address at, String template) {
         if (program == null) {
             Msg.showWarn(this, dialogParent, "Knowledge Base", "Open a program first.");
             return;
         }
         KbPage parent = parentId == null ? null : findPage(parentId);
-        PageTemplates.Context context = templateContext(at);
+        boolean asTemplate = isTemplate(parent);
         NewPageDialog.Choice choice = NewPageDialog.show(dialogParent,
-                parent == null ? null : parent.getTitle(), context, template);
+                asTemplate ? "New Template" : parent == null ? "New Page" : "New Sub-Page",
+                parent == null ? null : parent.getTitle(),
+                asTemplate ? templateContext(null) : templateContext(at),
+                UserTemplates.choices(templatePages), asTemplate ? PageTemplates.BLANK.name() : template);
         if (choice == null) {
             return;
         }
 
-        String body = choice.template().render(context);
-        KbPage page = new PageService(program).createPage(choice.title(), parentId, CurrentUser.get(), body);
+        PageTemplates.Context context = asTemplate ? UserTemplates.placeholders()
+                : templateContext(at).withTitle(choice.title());
+        KbPage page = new PageService(program).createPage(choice.title(), parentId, CurrentUser.get(),
+                choice.template().render(context), choice.template().tags());
 
         refresh();
         // Reveal, not just select: an active search or reference-type
@@ -465,7 +488,84 @@ public class PageController implements TreeController.SelectionListener, KbPageT
                 functionName = f.getName(true);
             }
         }
-        return new PageTemplates.Context(functionName, address, LocalDate.now());
+        return new PageTemplates.Context(functionName, address, LocalDate.now().toString(), "",
+                program == null ? "" : program.getName(), CurrentUser.get());
+    }
+
+    private boolean isTemplate(KbPage page) {
+        return page != null && templatePages.contains(page);
+    }
+
+    /** Every stored page: the Knowledge Base's own first (so a link by title
+     *  prefers one), then the templates. */
+    private List<KbPage> storedPages() {
+        if (templatePages.isEmpty()) {
+            return allPages;
+        }
+        List<KbPage> all = new ArrayList<>(allPages);
+        all.addAll(templatePages);
+        return all;
+    }
+
+    // ----------------------------------------------------------------
+    // The user's own templates
+    // ----------------------------------------------------------------
+
+    boolean isShowingTemplates() {
+        return showTemplates;
+    }
+
+    /** Lists the templates folder in the page tree (creating it the first
+     *  time), or hides it again. */
+    void setShowTemplates(boolean show) {
+        showTemplates = show;
+        Preferences.setProperty(SHOW_TEMPLATES_PREF, String.valueOf(show));
+        Preferences.store();
+        if (program == null) {
+            return;
+        }
+        if (show) {
+            new PageService(program).ensureTemplatesFolder();
+        } else if (isTemplate(treeController.getSelectedPage())) {
+            closeEditor();
+            treeController.clearSelection();
+        }
+        refresh();
+        if (show) {
+            treeController.revealPage(UserTemplates.FOLDER_ID);
+        }
+    }
+
+    /** Keeps the selected page's text and tags as a template. */
+    void saveAsTemplate() {
+        KbPage selected = treeController.getSelectedPage();
+        if (selected == null || program == null || isTemplate(selected)) {
+            Msg.showInfo(this, dialogParent, "Knowledge Base", "Select the page to make a template of first.");
+            return;
+        }
+        String answer = (String) JOptionPane.showInputDialog(dialogParent,
+                "Template name (a built-in template's name replaces that one):", "Save as Template",
+                JOptionPane.PLAIN_MESSAGE, null, null, selected.getTitle());
+        String name = answer == null ? "" : answer.trim();
+        if (name.isEmpty()) {
+            return;
+        }
+        KbPage existing = templatePages.stream()
+                .filter(p -> !UserTemplates.FOLDER_ID.equals(p.getId()) && name.equalsIgnoreCase(p.getTitle()))
+                .findFirst().orElse(null);
+        if (existing != null && JOptionPane.showConfirmDialog(dialogParent,
+                "Replace the template \u201c" + existing.getTitle() + "\u201d?", "Save as Template",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
+            return;
+        }
+        persistNow();
+        new PageService(program).saveAsTemplate(selected, name, existing, CurrentUser.get());
+        refresh();
+        if (!showTemplates) {
+            Msg.showInfo(this, dialogParent, "Save as Template", "\u201c" + name
+                    + "\u201d is now offered for new pages.\n\nTo edit it, turn on Show Templates in the "
+                    + "Knowledge Base panel's menu.");
+        }
     }
 
     public void createSubPage() {
@@ -494,7 +594,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         }
 
         persistNow(); // so links in the text being typed are updated too
-        new PageService(program).rename(selected, trimmed, CurrentUser.get(), allPages);
+        new PageService(program).rename(selected, trimmed, CurrentUser.get(), storedPages());
 
         refresh();
         treeController.selectPage(selected.getId());
@@ -562,7 +662,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             return;
         }
         PageService pageService = new PageService(program);
-        List<KbPage> doomed = PageService.subtree(selected, allPages);
+        List<KbPage> doomed = PageService.subtree(selected, storedPages());
         int under = doomed.size() - 1;
         String message = under == 0
                 ? "Delete \u201c" + selected.getTitle() + "\u201d?"
@@ -640,7 +740,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         }
         // Keeps the editor open if this is the page being edited (e.g. the
         // re-select every refresh() does).
-        editorController.showPage(page, allPages);
+        editorController.showPage(page, isTemplate(page) ? storedPages() : allPages);
 
         // The page being edited changed underneath the editor (undo/redo, or
         // a sync pull). With no typing waiting to be autosaved, show the new
@@ -660,6 +760,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     @Override
     public void onCreateNote(String parentId) {
         createPage(parentId);
+    }
+
+    @Override
+    public void onSaveAsTemplate() {
+        saveAsTemplate();
     }
 
     @Override
@@ -830,7 +935,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     public void onDocumentFunction(String address) {
         Address at = program == null ? null : KbTargets.parseAddress(program, address);
         if (at != null) {
-            createPage(null, at, PageTemplates.FUNCTION);
+            createPage(null, at, PageTemplates.FUNCTION.name());
         }
     }
 
@@ -1066,7 +1171,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (id == null) {
             return null;
         }
-        for (KbPage p : allPages) {
+        for (KbPage p : storedPages()) {
             if (id.equals(p.getId())) {
                 return p;
             }
@@ -1095,7 +1200,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (program == null) {
             return false;
         }
-        return new PageService(program).canMove(dragged, targetParentOrNull, allPages);
+        return new PageService(program).canMove(dragged, targetParentOrNull, storedPages());
     }
 
     @Override
@@ -1103,7 +1208,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         if (program == null || !canMove(dragged, targetParentOrNull)) {
             return;
         }
-        new PageService(program).move(dragged, targetParentOrNull, dropIndex, allPages);
+        new PageService(program).move(dragged, targetParentOrNull, dropIndex, storedPages());
 
         // Deferred: this runs from inside TransferHandler.importData(),
         // still nested inside Swing's drop handling. Rebuilding the tree
@@ -1159,11 +1264,11 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         String chosenPath = chooser.getSelectedFile().getAbsolutePath();
 
         try {
-            int unrecognized = syncService.countUnrecognizedFiles(allPages, chosenPath);
+            int unrecognized = syncService.countUnrecognizedFiles(storedPages(), chosenPath);
             if (unrecognized > 0) {
                 int confirm = JOptionPane.showConfirmDialog(dialogParent,
                         "This folder has " + unrecognized + " existing note(s) that will be imported as "
-                                + "new Knowledge Base pages, and this KB's " + allPages.size()
+                                + "new Knowledge Base pages, and this KB's " + storedPages().size()
                                 + " existing page(s) will be written here as new files.\n\nContinue?",
                         "Knowledge Base Sync", JOptionPane.YES_NO_OPTION);
                 if (confirm != JOptionPane.YES_OPTION) {

@@ -21,18 +21,33 @@ import java.util.List;
 /**
  * Starting points for new pages. Each template is plain markdown, filled
  * in with what's known when the page is made: the function at the
- * Listing/Decompiler cursor (if any) and today's date.
+ * Listing/Decompiler cursor (if any) and today's date. These are the
+ * built-in ones; see {@link UserTemplates} for the user's own.
  */
 public final class PageTemplates {
 
     /** What a template can fill in. {@code functionName} and
      *  {@code address} may be null (no program cursor, or not in a
      *  function). */
-    public record Context(String functionName, String address, LocalDate today) {
+    public record Context(String functionName, String address, String today, String title, String program,
+            String user) {
+
+        public Context(String functionName, String address, LocalDate today) {
+            this(functionName, address, today.toString(), "", "", "");
+        }
+
+        public Context withTitle(String newTitle) {
+            return new Context(functionName, address, today, newTitle, program, user);
+        }
     }
 
-    /** A template: its menu name, a one-line description, and its body. */
-    public record Template(String name, String description, Body body) {
+    /** A template: its menu name, a one-line description, its body, and the
+     *  tags it gives a page. */
+    public record Template(String name, String description, Body body, List<String> tags) {
+        public Template(String name, String description, Body body) {
+            this(name, description, body, List.of());
+        }
+
         public String render(Context ctx) {
             return body.render(ctx);
         }
@@ -95,14 +110,9 @@ public final class PageTemplates {
     private PageTemplates() {
     }
 
-    /** The template with this name, or {@link #BLANK}. */
-    public static Template named(String name) {
-        return ALL.stream().filter(t -> t.name().equals(name)).findFirst().orElse(BLANK);
-    }
-
     /** A title to suggest for a new page made from this template, or "". */
     public static String suggestedTitle(Template template, Context ctx) {
-        if (template == FUNCTION && ctx.functionName() != null) {
+        if (template.name().equalsIgnoreCase(FUNCTION.name()) && ctx.functionName() != null) {
             return ctx.functionName();
         }
         return "";

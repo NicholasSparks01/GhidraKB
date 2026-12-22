@@ -72,6 +72,8 @@ public class TreeController {
 
         void onRenameNote();
 
+        void onSaveAsTemplate();
+
         void onDeleteNote();
     }
 
@@ -88,6 +90,7 @@ public class TreeController {
     private JPopupMenu contextMenu;
     private JMenuItem renameMenuItem;
     private JMenuItem deleteMenuItem;
+    private JMenuItem templateMenuItem;
     private String contextMenuParentId;
 
     private final KbTreeBuilder treeBuilder = new KbTreeBuilder();
@@ -381,6 +384,10 @@ public class TreeController {
         renameMenuItem.addActionListener(e -> contextMenuListener.onRenameNote());
         contextMenu.add(renameMenuItem);
 
+        templateMenuItem = new JMenuItem("Save as Template\u2026");
+        templateMenuItem.addActionListener(e -> contextMenuListener.onSaveAsTemplate());
+        contextMenu.add(templateMenuItem);
+
         deleteMenuItem = new JMenuItem("Delete Note");
         deleteMenuItem.addActionListener(e -> contextMenuListener.onDeleteNote());
         contextMenu.add(deleteMenuItem);
@@ -409,6 +416,7 @@ public class TreeController {
         contextMenuParentId = clickedPage != null ? clickedPage.getId() : null;
         renameMenuItem.setEnabled(clickedPage != null);
         deleteMenuItem.setEnabled(clickedPage != null);
+        templateMenuItem.setEnabled(clickedPage != null);
         contextMenu.show(e.getComponent(), e.getX(), e.getY());
     }
 

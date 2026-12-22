@@ -20,6 +20,7 @@ import kb.links.LinkRewriter;
 import kb.model.KbPage;
 import kb.model.KbReference;
 import kb.model.PageLinks;
+import kb.model.UserTemplates;
 import kb.storage.KbPageStore;
 import kb.storage.Transactions;
 
@@ -53,12 +54,43 @@ public class PageService {
         return createPage(title, parentId, author, "");
     }
 
-    /** Creates a page with a starting body (e.g. from a template). */
+    /** Creates a page with a starting body. */
     public KbPage createPage(String title, String parentId, String author, String markdownBody) {
+        return createPage(title, parentId, author, markdownBody, List.of());
+    }
+
+    /** Creates a page with a starting body and tags (from a template). */
+    public KbPage createPage(String title, String parentId, String author, String markdownBody,
+            List<String> tags) {
         KbPage page = new KbPage(title, parentId, author);
         page.setMarkdownBody(markdownBody);
+        page.setTags(tags);
         Transactions.run(program, "Create Knowledge Base page", () -> store.save(page));
         return page;
+    }
+
+    /** Creates the templates folder if this program has none yet. */
+    public void ensureTemplatesFolder() {
+        if (store.loadAll().stream().noneMatch(p -> UserTemplates.FOLDER_ID.equals(p.getId()))) {
+            Transactions.run(program, "Create Knowledge Base templates folder",
+                    () -> store.save(UserTemplates.newFolder()));
+        }
+    }
+
+    /** Stores a page's text and tags as a template, over {@code existing}
+     *  (null: a new one), creating the templates folder if needed. */
+    public void saveAsTemplate(KbPage source, String name, KbPage existing, String author) {
+        boolean needsFolder = store.loadAll().stream().noneMatch(p -> UserTemplates.FOLDER_ID.equals(p.getId()));
+        KbPage template = existing != null ? existing : new KbPage(name, UserTemplates.FOLDER_ID, author);
+        template.setMarkdownBody(source.getMarkdownBody());
+        template.setTags(source.getTags());
+        template.touch(author);
+        Transactions.run(program, "Save Knowledge Base template", () -> {
+            if (needsFolder) {
+                store.save(UserTemplates.newFolder());
+            }
+            store.save(template);
+        });
     }
 
     /**

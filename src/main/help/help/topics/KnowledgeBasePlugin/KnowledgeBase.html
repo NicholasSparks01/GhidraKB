@@ -54,6 +54,29 @@
 
     <P>The last template used is remembered.</P>
 
+    <H3><A name="Templates"></A>Your own templates</H3>
+
+    <P><B>Save as Template</B>, in a page's right-click menu or the panel's menu, offers that
+    page's text, tags and status as a template for new pages. Give it a built-in template's name
+    to replace that one. <B>Show Templates</B> in the panel's menu lists them in a
+    <B>Templates</B> folder under your pages, to edit, delete or add to; otherwise they're hidden,
+    and they never count as pages in search, the dashboard, the graph or
+    <A href="#Mentioned_Here">Mentioned here</A>.</P>
+
+    <P>These are filled in when a page is made from a template:</P>
+
+    <TABLE border="1" cellpadding="4">
+      <TR><TH>Write</TH><TH>For</TH></TR>
+      <TR><TD><CODE>{{title}}</CODE></TD><TD>The new page's title</TD></TR>
+      <TR><TD><CODE>{{date}}</CODE></TD><TD>Today's date</TD></TR>
+      <TR><TD><CODE>{{function}}</CODE></TD><TD>The function at the cursor, as in
+          <CODE>[[function:{{function}}]]</CODE></TD></TR>
+      <TR><TD><CODE>{{address}}</CODE></TD><TD>The cursor's address, as in
+          <CODE>[[address:{{address}}]]</CODE></TD></TR>
+      <TR><TD><CODE>{{program}}</CODE>, <CODE>{{user}}</CODE></TD>
+          <TD>The program's name, your user name</TD></TR>
+    </TABLE>
+
     <H3><A name="Rename_Page"></A>Rename Page</H3>
 
     <P>Renames the selected page (F2). Links to the page by title, on every page, are updated in

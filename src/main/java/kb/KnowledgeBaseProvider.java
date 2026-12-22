@@ -21,6 +21,8 @@ import docking.DockingUtils;
 import docking.WindowPosition;
 import docking.action.DockingAction;
 import docking.action.KeyBindingData;
+import docking.action.MenuData;
+import docking.action.ToggleDockingAction;
 import docking.action.ToolBarData;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
@@ -308,6 +310,31 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         refreshAction.setKeyBindingData(new KeyBindingData(KeyEvent.VK_F5, 0));
         refreshAction.setHelpLocation(help("Refresh"));
         addLocalAction(refreshAction);
+
+        // In the panel's own menu: templates are for now and then.
+        ToggleDockingAction showTemplatesAction = new ToggleDockingAction("Show Templates", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.setShowTemplates(isSelected());
+            }
+        };
+        showTemplatesAction.setMenuBarData(new MenuData(new String[] { "Show Templates" }, null, "templates"));
+        showTemplatesAction.setDescription("List your own page templates under the pages, to edit or add to them");
+        showTemplatesAction.setSelected(pageController.isShowingTemplates());
+        showTemplatesAction.setHelpLocation(help("Templates"));
+        addLocalAction(showTemplatesAction);
+
+        DockingAction saveTemplateAction = new DockingAction("Save as Template", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                pageController.saveAsTemplate();
+            }
+        };
+        saveTemplateAction.setMenuBarData(
+                new MenuData(new String[] { "Save as Template\u2026" }, null, "templates"));
+        saveTemplateAction.setDescription("Offer the selected page's text and tags as a template for new pages");
+        saveTemplateAction.setHelpLocation(help("Templates"));
+        addLocalAction(saveTemplateAction);
 
         // Keyboard-only editing shortcuts -- no toolbar/menu presence, just
         // a default keybinding. Like every other local action here, the

@@ -22,6 +22,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import kb.model.KbPage;
+import kb.model.UserTemplates;
 import kb.storage.KbPageCodec;
 import org.junit.After;
 import org.junit.Before;
@@ -525,6 +526,24 @@ public class MarkdownSyncEngineTest {
         edit(pages.get(p.getId()), pages, "two");
         syncAndSettle();
         assertEquals("two", bodyOf(file("Strings.md")).trim());
+    }
+
+    @Test
+    public void theTemplatesFolderKeepsItsIdInAnotherProgram() throws IOException {
+        KbPage folder = UserTemplates.newFolder();
+        pages.put(folder);
+        page("Crypto", folder, "{{title}}");
+        syncAndSettle();
+        assertTrue(Files.exists(file("Templates/Crypto.md")));
+
+        // Another program, pointed at the same folder.
+        pages.encoded.clear();
+        state.hashes.clear();
+        state.mtimes.clear();
+        syncAndSettle();
+        assertEquals(2, pages.loadAll().size());
+        assertEquals(UserTemplates.FOLDER_ID, pages.byTitle("Crypto").getParentId());
+        assertTrue(UserTemplates.split(pages.loadAll()).pages().isEmpty());
     }
 
     @Test

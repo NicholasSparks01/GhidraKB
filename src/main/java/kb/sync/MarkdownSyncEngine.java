@@ -18,6 +18,7 @@ package kb.sync;
 import ghidra.program.model.listing.Program;
 import ghidra.util.Msg;
 import kb.model.KbPage;
+import kb.model.UserTemplates;
 import kb.storage.CurrentUser;
 
 import java.awt.Desktop;
@@ -603,6 +604,11 @@ public class MarkdownSyncEngine {
 
     private KbPage createFromExternal(PageRepository store, ExternalPage ext, String parentId) throws IOException {
         KbPage page = new KbPage(ext.getTitle(), parentId, CurrentUser.get());
+        if (UserTemplates.FOLDER_ID.equals(ext.getId())) {
+            // A folder shared with another program: its templates folder is
+            // this one's too.
+            page.setId(UserTemplates.FOLDER_ID);
+        }
         page.setMarkdownBody(ext.getBody());
         page.setTags(ext.getTags());
         long modifiedAt = parseIsoOr(ext.getModified(), System.currentTimeMillis());

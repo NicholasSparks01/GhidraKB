@@ -63,7 +63,8 @@ Base**.
   structure**, **Vulnerability finding** or **Investigation log**. Links
   to the function (and address) at the Listing/Decompiler cursor are
   filled in, and Function analysis suggests the function's name as the
-  title. The last template used is remembered.
+  title. The last template used is remembered. You can add
+  [your own](#templates).
 - Drag a page onto another to nest it, or drop it between siblings to
   reorder.
 - **Rename** and **Delete** act on the selected page. Deleting a page
@@ -86,6 +87,29 @@ rebindable under **Edit -> Tool Options -> Key Bindings**:
 | F2 | Rename Page |
 | Delete | Delete Page |
 | F5 | Refresh |
+
+## Templates
+
+To make a template of your own, select a page and choose **Save as
+Template** (right-click it, or use the panel's menu). It's then offered
+whenever you create a page, and gives the new page its text, tags and
+status. A template with a built-in one's name replaces that one.
+
+**Show Templates** in the panel's menu lists them in a **Templates** folder
+under your pages, to edit, delete or add to. These are filled in when a page
+is made:
+
+| Write | For |
+|---|---|
+| `{{title}}` | the new page's title |
+| `{{date}}` | today's date |
+| `{{function}}` | the function at the cursor: `[[function:{{function}}]]` |
+| `{{address}}` | the cursor's address: `[[address:{{address}}]]` |
+| `{{program}}`, `{{user}}` | the program's name, your user name |
+
+Templates are stored in the Program and synced like pages, so everyone
+working on it shares them. They stay out of search, the dashboard, the graph
+and **Mentioned here**.
 
 ## Writing
 
@@ -383,7 +407,8 @@ Thin Ghidra glue over plain controllers/services:
 - `kb.links` -- link maintenance and authoring: rename following
   (`RenameEvents`, `LinkRewriter`), `[[` completion (`LinkCompletion`,
   `LinkSuggestions`) and Add Reference candidates (`ReferenceCandidates`)
-- `kb.model` -- plain data (`KbPage`, `KbReference`, `PageLinks`)
+- `kb.model` -- plain data (`KbPage`, `KbReference`, `PageLinks`) and page
+  templates (`PageTemplates`, `UserTemplates`)
 - `GraphProvider` -- the graph window, with a controller per tab
   (`KnowledgeGraphController`, `SubsystemMapController`)
 - `kb.graph` -- the Knowledge Graph's data (`KnowledgeGraphBuilder`) and layout

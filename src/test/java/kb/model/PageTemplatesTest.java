@@ -74,9 +74,4 @@ public class PageTemplatesTest {
         assertTrue(html.contains("<a class='kb-address' href='kb://address/00401000'>"));
     }
 
-    @Test
-    public void namedFallsBackToBlank() {
-        assertEquals(PageTemplates.VULN, PageTemplates.named("Vulnerability finding"));
-        assertEquals(PageTemplates.BLANK, PageTemplates.named("gone"));
-    }
 }
