@@ -31,6 +31,18 @@ public class MarkdownRendererTest {
 
     private final MarkdownRenderer renderer = new MarkdownRenderer();
 
+    /** Nor may one hold up Ghidra: lines that are nearly something, at length. */
+    @Test(timeout = 20000)
+    public void oddLinesAreQuick() {
+        for (String odd : new String[] { "> ", ">", " ", "\t", "- ", "* ", "*", "**a", "~~", "`", "[", "[[", "![[", "[a](",
+                "| ", "|-", "| - ", ":-", "#", "1. ", "&", "<", "- [", "> [!", "https://a." }) {
+            String line = odd.repeat(2000);
+            renderer.render(line);
+            renderer.render(line + "x");
+            renderer.render("| a | b |\n" + line + "x\n| c | d |");
+        }
+    }
+
     @Test
     public void headingsBecomeHeadingTags() {
         String html = renderer.render("# Title\n## Sub");

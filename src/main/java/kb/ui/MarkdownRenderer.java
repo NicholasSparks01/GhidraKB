@@ -131,7 +131,7 @@ public class MarkdownRenderer {
     private static final Pattern LIST_ITEM = Pattern.compile("^([ \\t]*)([-*+]|(\\d{1,9})[.)])\\s+(.*)$");
     private static final Pattern TASK = Pattern.compile("^\\[([ xX])\\]\\s+(.*)$");
     private static final Pattern RULE = Pattern.compile("^(-{3,}|\\*{3,}|_{3,})$");
-    private static final Pattern TABLE_SEPARATOR = Pattern.compile("^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*$");
+    private static final Pattern TABLE_SEPARATOR = Pattern.compile("^\\s*\\|?\\s*:?-+:?\\s*(?:\\|\\s*:?-+:?\\s*)*+\\|?\\s*$");
     private static final Pattern MD_LINK =
             Pattern.compile("\\[([^\\[\\]]+)\\]\\(((?:https?://|mailto:)[^)\\s]+)\\)");
 

@@ -64,7 +64,7 @@ public final class MarkdownReport {
     private static final Pattern HEADING = Pattern.compile("^ {0,3}(#{1,6})\\s+(.*?)(\\s+#+)?\\s*$");
     private static final Pattern RULE = Pattern.compile("^(-{3,}|\\*{3,}|_{3,})$");
     /** What can come before an embed: a quote's markers, indentation. */
-    private static final Pattern LEAD = Pattern.compile("^((?:\\s*>)*\\s*)(.*)$");
+    private static final Pattern LEAD = Pattern.compile("^((?:\\s*>)*+\\s*)(.*)$");
     private static final Pattern CODE_SPAN = Pattern.compile("(`+)(?!`).*?(?<!`)\\1(?!`)");
     private static final int MOST_BOOKMARKS = 1000;
 

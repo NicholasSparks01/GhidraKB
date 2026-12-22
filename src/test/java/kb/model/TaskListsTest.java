@@ -55,6 +55,15 @@ public class TaskListsTest {
         assertEquals(new TaskLists.Progress(0, 0), TaskLists.count(null));
     }
 
+    /** A line that's nearly a task, many quotes deep, must not take forever. */
+    @Test(timeout = 5000)
+    public void deepQuotesAreQuick() {
+        String deep = "> ".repeat(2000);
+        assertEquals(new TaskLists.Progress(0, 0), TaskLists.count(deep + "text"));
+        assertEquals(new TaskLists.Progress(1, 1), TaskLists.count(deep + "- [x] done"));
+        assertEquals(deep + "- [ ] done", TaskLists.toggle(deep + "- [x] done", 0));
+    }
+
     @Test
     public void tasksInsideQuotesAndCallouts() {
         String md = "> [!todo] Next\n> - [ ] diff the builds\n> > * [x] nested";
