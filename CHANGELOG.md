@@ -4,6 +4,14 @@ What each version brought. Every version is on the
 [releases page](https://github.com/NicholasSparks01/GhidraKB/releases), with its
 full list of changes.
 
+## 0.14
+
+- **AI agents can propose changes**: new pages, edits, tags, statuses and subsystem
+  members. Each waits in **Agent Proposals** until you accept, edit or reject it, and
+  nothing changes before that. Off until you tick **Let them propose changes** under
+  **AI Agent Access**, also if agents could read already.
+- Comparisons of versions wrap long lines, and spell out characters that can't be seen.
+
 ## 0.13
 
 - **AI agents can read the Knowledge Base**, over MCP: search and read pages, ask

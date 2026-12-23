@@ -26,6 +26,7 @@ import javax.swing.JComponent;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 
@@ -89,6 +90,10 @@ public class ProposalsUiTest {
         JComponent window = proposals();
         GhidraSession.ui(() -> {
             assertTrue(text(window, "proposals.header").contains("It was measured"));
+            JTabbedPane tabs = GhidraSession.find(window, JTabbedPane.class);
+            tabs.setSelectedIndex(1);
+            assertTrue(text(window, "proposals.preview").contains("Transmits with uart_send."));
+            tabs.setSelectedIndex(0);
             press(window, "Accept");
         });
         GhidraSession.until("the page has it", () -> page("Net").getMarkdownBody()

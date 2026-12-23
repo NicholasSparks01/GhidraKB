@@ -117,7 +117,8 @@ final class ProposeTools {
             Work work, boolean reads) {
         return new TextTool(name, title, description, parameters, a -> {
             if (!allowed.getAsBoolean()) {
-                throw new Problem("The person has turned proposing off in Ghidra (AI Agent Access). Reading still works.");
+                throw new Problem("The person has turned proposing off in Ghidra (AI Agent Access). Reading still "
+                        + "works.");
             }
             return tools.with(a, k -> work.run(k, a));
         }, reads, allowed);
@@ -132,8 +133,8 @@ final class ProposeTools {
         }
         KbPage same = PageLinks.findByRef(k.pages, title);
         if (same != null) {
-            throw new Problem("There's a page " + k.name(same) + " already. Read it with kb_read_page, and propose what "
-                    + "it's missing with kb_propose_edit.");
+            throw new Problem("There's a page " + k.name(same) + " already. Read it with kb_read_page, and propose "
+                    + "what it's missing with kb_propose_edit.");
         }
         return add(k, Proposal.page(a.client, reason(a), evidence(k, a), title, parent(k, a.text("parent")),
                 a.raw("text").strip() + "\n", tags(a, "tags"), status(a)), "");
@@ -238,8 +239,11 @@ final class ProposeTools {
             String closed = proposals.closed();
             return "There are no proposals for " + k.program.getName() + "." + (closed == null ? "" : " " + closed);
         }
+        List<Proposal> listed = all.subList(0, Math.min(MOST_LISTED, all.size()));
+        List<Outcome> outcomes = proposals.check(listed, all);
         StringBuilder s = new StringBuilder();
-        for (Proposal p : all.subList(0, Math.min(MOST_LISTED, all.size()))) {
+        for (int i = 0; i < listed.size(); i++) {
+            Proposal p = listed.get(i);
             s.append("- ").append(p.id()).append(", ").append(name(p)).append(": ").append(switch (p.state()) {
                 case WAITING -> "waiting";
                 case ACCEPTED -> "accepted";
@@ -248,7 +252,7 @@ final class ProposeTools {
                 case WITHDRAWN -> "taken back";
             });
             if (p.isWaiting()) {
-                String problem = proposals.check(p).problem();
+                String problem = outcomes.get(i).problem();
                 s.append(problem == null ? "" : ". " + problem);
             }
             s.append('\n');

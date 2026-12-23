@@ -139,11 +139,13 @@ public final class ProposalPanel extends JPanel {
             p.addHyperlinkListener(this::onLink);
         }
         header.setName("proposals.header");
+        preview.setName("proposals.preview");
         header.setBorder(BorderFactory.createEmptyBorder());
         tabs.addTab("Changes", changes.component());
         tabs.addTab("Preview", scroll(preview));
         tabs.setToolTipTextAt(0, "The text itself, with everything that's in it");
         tabs.setToolTipTextAt(1, "The whole page as it would look");
+        tabs.addChangeListener(e -> preview());
         text.setName("proposals.text");
         text.setLineWrap(true);
         text.setWrapStyleWord(true);
@@ -322,8 +324,7 @@ public final class ProposalPanel extends JPanel {
         boolean page = open && outcome.after() != null;
         tabs.setEnabledAt(1, page);
         if (page) {
-            preview.setText(new MarkdownRenderer().render(outcome.after().getMarkdownBody(), null, checker()));
-            preview.setCaretPosition(0);
+            preview();
         } else {
             tabs.setSelectedIndex(0);
         }
@@ -341,6 +342,14 @@ public final class ProposalPanel extends JPanel {
         cancel.setVisible(writing);
         revalidate();
         repaint();
+    }
+
+    /** Drawn when it's looked at: diagrams take a moment. */
+    private void preview() {
+        if (tabs.getSelectedIndex() == 1 && outcome != null && outcome.after() != null) {
+            preview.setText(new MarkdownRenderer().render(outcome.after().getMarkdownBody(), null, checker()));
+            preview.setCaretPosition(0);
+        }
     }
 
     private LinkChecker checker() {

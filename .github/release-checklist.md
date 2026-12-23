@@ -8,4 +8,5 @@ What the automatic checks can't judge. About ten minutes, in your own Ghidra:
 - [ ] Double-click a page icon in the Listing's margin and in the Decompiler's.
 - [ ] With a synced folder: change a page in Ghidra and in another editor.
 - [ ] Turn on **AI Agent Access** in the panel's menu, connect an agent the way it says, and ask it about a function you've documented. It shows under **Asked lately**. Turn it off: the agent can't read any more.
+- [ ] Tick **Let them propose changes** too, and ask the agent to propose a page and an edit. The status bar says how many there are to review. Accept one, edit one and reject one with a reason; ask the agent what came of them. Undo takes back what you accepted.
 - [ ] Export a report and read it.

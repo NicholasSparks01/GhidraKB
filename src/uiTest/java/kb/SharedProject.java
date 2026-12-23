@@ -85,11 +85,18 @@ final class SharedProject implements AutoCloseable {
     }
 
     void change(Change change) throws Exception {
+        open(program -> {
+            change.in(program);
+            program.save("pages", TaskMonitor.DUMMY);
+        });
+    }
+
+    /** Opens it and closes it again without saving. */
+    void open(Change change) throws Exception {
         Object consumer = new Object();
         Program program = (Program) file().getDomainObject(consumer, true, false, TaskMonitor.DUMMY);
         try {
             change.in(program);
-            program.save("pages", TaskMonitor.DUMMY);
         } finally {
             program.release(consumer);
         }

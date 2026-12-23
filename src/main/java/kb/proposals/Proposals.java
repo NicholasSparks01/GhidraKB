@@ -27,6 +27,7 @@ import kb.PageService;
 import kb.model.KbPage;
 import kb.proposals.Proposal.Kind;
 import kb.proposals.Proposal.State;
+import kb.subsystem.Subsystem;
 import kb.subsystem.SubsystemService;
 
 import java.io.IOException;
@@ -115,12 +116,13 @@ public final class Proposals {
     /** Why the program can't take changes; null if it can. */
     public String closed() {
         DomainFile file = program.getDomainFile();
-        if (!program.isChangeable() || file != null && file.exists() && !program.canSave()) {
-            return file != null && file.isVersioned() && !file.isCheckedOut()
-                    ? program.getName() + " isn't checked out, so it can't be changed."
-                    : program.getName() + " is open read-only, so it can't be changed.";
-        }
-        return null;
+        // One that was never saved can't be saved to its file either, but isn't
+        // from a project. (What's open read-only has no real file: exists() is
+        // no help.)
+        boolean unsaved = file == null || !file.exists() && file.getProjectLocator() == null;
+        return program.isChangeable() && (unsaved || program.canSave()) ? null : program.getName()
+                + " is open read-only, so nothing can be proposed or accepted. If it's a shared program, it has to be "
+                + "checked out first.";
     }
 
     /** Puts it up for review.
@@ -160,7 +162,16 @@ public final class Proposals {
 
     /** What accepting it would do now. */
     public Outcome check(Proposal p) {
-        return Outcome.of(p, new PageService(program).loadAll(), new SubsystemService(program).loadAll(), all());
+        return check(List.of(p), all()).get(0);
+    }
+
+    /** The same for several, in their order.
+     *
+     * @param all every proposal there is, see {@link #all} */
+    public List<Outcome> check(List<Proposal> some, List<Proposal> all) {
+        List<KbPage> pages = new PageService(program).loadAll();
+        List<Subsystem> subsystems = new SubsystemService(program).loadAll();
+        return some.stream().map(p -> Outcome.of(p, pages, subsystems, all)).toList();
     }
 
     /**
