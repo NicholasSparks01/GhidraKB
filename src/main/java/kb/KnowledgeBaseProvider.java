@@ -24,6 +24,7 @@ import docking.action.KeyBindingData;
 import docking.action.MenuData;
 import docking.action.ToggleDockingAction;
 import docking.action.ToolBarData;
+import help.Help;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
@@ -31,7 +32,9 @@ import kb.mcp.AgentAccess;
 import kb.model.KbPage;
 import kb.model.KbReference;
 import kb.subsystem.Subsystem.Member;
+import kb.ui.AboutDialog;
 import kb.ui.AgentDialog;
+import kb.ui.KbArt;
 import kb.ui.KbIcons;
 import kb.ui.StatusBar;
 import ghidra.util.HelpLocation;
@@ -80,6 +83,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     private GraphProvider graphs;
     private ProposalsProvider proposals;
     private AgentDialog agentDialog;
+    private AboutDialog aboutDialog;
     private final Runnable agentsListener = () -> SwingUtilities.invokeLater(this::showAgents);
 
     public KnowledgeBaseProvider(PluginTool tool, Program program) {
@@ -87,7 +91,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         this.tool = tool;
         this.program = program;
 
-        setIcon(KbIcons.PAGE_STACK);
+        setIcon(KbArt.BOOK.icon(16));
         setHelpLocation(help("KnowledgeBase_Overview"));
         setDefaultWindowPosition(WindowPosition.RIGHT);
 
@@ -112,6 +116,9 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         AgentAccess.get().removeListener(agentsListener);
         if (agentDialog != null) {
             agentDialog.close();
+        }
+        if (aboutDialog != null) {
+            aboutDialog.close();
         }
         options.dispose();
         pageController.dispose();
@@ -168,6 +175,19 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         tool.showDialog(agentDialog, this);
     }
 
+    private void openAbout() {
+        if (aboutDialog != null && aboutDialog.isVisible()) {
+            aboutDialog.toFront();
+            return;
+        }
+        aboutDialog = new AboutDialog(this::openGuide);
+        tool.showDialog(aboutDialog, this);
+    }
+
+    private void openGuide() {
+        Help.getHelpService().showHelp(help("Getting_Started"), false, mainPanel);
+    }
+
     private void showAgents() {
         AgentAccess access = AgentAccess.get();
         statusBar.setAgents(!access.isEnabled() ? null : !access.isRunning() ? "Agents can't connect"
@@ -192,7 +212,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         editorController = new EditorController(pageController);
         mentionsController = new MentionsController(pageController, pageController, pageController::knowledgeMap,
                 new MarginIcons(tool, this::openFromMargin));
-        statusBar = new StatusBar(this::openAgentAccess, () -> proposals.open());
+        statusBar = new StatusBar(this::openAgentAccess, () -> proposals.open(), this::openAbout);
         AgentAccess.get().addListener(agentsListener);
         showAgents();
         pageController.wire(treeController, editorController, mentionsController, statusBar);
@@ -202,6 +222,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController.setGraphs(graphs, () -> tool.showComponentProvider(this, true));
         proposals = new ProposalsProvider(tool, pageController, statusBar::setProposals);
         pageController.setProposals(proposals);
+        pageController.setStartActions(this::openAgentAccess, this::openGuide);
         editorController.setWorkflow(options.workflow());
         editorController.setMermaidEnabled(options.mermaidEnabled());
         editorController.setEmbedsEnabled(options.embedsEnabled());
@@ -438,6 +459,17 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         proposalsAction.setDescription("Accept, edit or reject what AI agents propose");
         proposalsAction.setHelpLocation(help("Agent_Proposals"));
         addLocalAction(proposalsAction);
+
+        DockingAction aboutAction = new DockingAction("About GhidraKB", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                openAbout();
+            }
+        };
+        aboutAction.setMenuBarData(new MenuData(new String[] { "About GhidraKB" }, null, "zzz_about"));
+        aboutAction.setDescription("Which version this is, what's new, and where to report a problem");
+        aboutAction.setHelpLocation(help("About"));
+        addLocalAction(aboutAction);
 
         // Keyboard-only editing shortcuts -- no toolbar/menu presence, just
         // a default keybinding. Like every other local action here, the

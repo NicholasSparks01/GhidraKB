@@ -29,6 +29,8 @@ import kb.ui.KbIcons;
 import kb.ui.KbTheme;
 import kb.ui.MarkdownRenderer;
 import kb.ui.TagsPanel;
+import kb.ui.WebLinks;
+import kb.ui.WelcomeRenderer;
 
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
@@ -77,6 +79,7 @@ import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -115,6 +118,9 @@ public class EditorController {
 
         /** "+ Page" was clicked for a function on the dashboard. */
         void onDocumentFunction(String address);
+
+        /** One of the ways to start was picked in the welcome. */
+        void onStart(WelcomeRenderer.Way way);
 
         /** The dashboard needs drawing again (e.g. the theme changed). */
         void onDashboardStale();
@@ -211,6 +217,8 @@ public class EditorController {
     private final Set<Embed> viewerEmbeds = new LinkedHashSet<>();
     private final Set<Embed> previewEmbeds = new LinkedHashSet<>();
     private boolean embedsEnabled = true;
+    private boolean welcomeShown;
+    private String welcomeFunction;
 
     public EditorController(Listener listener) {
         this.listener = listener;
@@ -422,8 +430,6 @@ public class EditorController {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    /** Shows a message instead of a page. The text before the first blank
-     *  line is its title; anything after is a hint under it. */
     /**
      * Shows the dashboard (already-rendered body HTML) under a "Dashboard"
      * header. Showing it again keeps the scroll position, so figures filled
@@ -456,6 +462,7 @@ public class EditorController {
 
     private void setDashboardMode(boolean on) {
         dashboardShown = on;
+        welcomeShown = false;
         tagsPanel.setVisible(!on);
         editButton.setVisible(!on);
         if (on) {
@@ -465,6 +472,32 @@ public class EditorController {
         historyButton.setVisible(!on && !isEditing());
     }
 
+    /** Shows how to start, for a program without pages.
+     *
+     *  @param function the one at the cursor, or null */
+    void showWelcome(String function) {
+        if (welcomeShown && Objects.equals(welcomeFunction, function)) {
+            return;
+        }
+        boolean again = welcomeShown;
+        showEmptyState("");
+        welcomeShown = true;
+        welcomeFunction = function;
+        Point scroll = viewerScroll.getViewport().getViewPosition();
+        renderMessage();
+        if (again) {
+            SwingUtilities.invokeLater(() -> viewerScroll.getViewport().setViewPosition(scroll));
+        } else {
+            viewerPane.setCaretPosition(0);
+        }
+    }
+
+    boolean isShowingWelcome() {
+        return welcomeShown;
+    }
+
+    /** Shows a message instead of a page. The text before the first blank
+     *  line is its title; anything after is a hint under it. */
     public void showEmptyState(String message) {
         setDashboardMode(false);
         shownPage = null;
@@ -481,6 +514,10 @@ public class EditorController {
     }
 
     private void renderMessage() {
+        if (welcomeShown) {
+            viewerPane.setText(renderer.renderHtml(WelcomeRenderer.html(welcomeFunction)));
+            return;
+        }
         int split = shownMessage.indexOf("\n\n");
         String title = split < 0 ? shownMessage : shownMessage.substring(0, split);
         String hint = split < 0 ? null : shownMessage.substring(split + 2);
@@ -847,6 +884,12 @@ public class EditorController {
             onDashboardLinkEvent(e, source, desc);
             return;
         }
+        if (desc.startsWith(WelcomeRenderer.SCHEME)) {
+            if (welcomeShown && e.getEventType() == HyperlinkEvent.EventType.ACTIVATED) {
+                listener.onStart(WelcomeRenderer.Way.valueOf(desc.substring(WelcomeRenderer.SCHEME.length())));
+            }
+            return;
+        }
         if (desc.startsWith("https://") || desc.startsWith("http://") || desc.startsWith("mailto:")) {
             onWebLinkEvent(e, source, desc);
             return;
@@ -965,17 +1008,7 @@ public class EditorController {
         if (e.getEventType() != HyperlinkEvent.EventType.ACTIVATED) {
             return;
         }
-        try {
-            if (desc.startsWith("mailto:")) {
-                java.awt.Desktop.getDesktop().mail(new java.net.URI(desc));
-            } else {
-                // The JDK's browser launcher rather than Ghidra's BrowserLoader,
-                // whose signature changed in Ghidra 12.2.
-                java.awt.Desktop.getDesktop().browse(new java.net.URI(desc));
-            }
-        } catch (Exception ex) {
-            Msg.showError(this, component, "Knowledge Base", "Could not open " + desc, ex);
-        }
+        WebLinks.open(component, desc);
     }
 
     private String linkTooltip(KbReference.Type refType, String type, String target) {

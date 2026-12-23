@@ -1,0 +1,13 @@
+Knowledge Base | kb.history.<page 1>.<time>-b<number> = packed Boot\u0000\u00000\u0000<time>\u0000<time>\u0000ann\u0000\u0000Starts at [[function:main]].\u000a中 "quoted"
+Knowledge Base | kb.history.<page 1>.<time>-q<number> = packed Boot\u0000\u00000\u0000<time>\u0000<time>\u0000ann\u0000status/done,net\u0000Starts at [[function:main]].\u000a中 "quoted"
+Knowledge Base | kb.history.<page 2>.<time>-b<number> = packed Keys\u0000<page 1>\u00000\u0000<time>\u0000<time>\u0000ann\u0000\u0000First.
+Knowledge Base | kb.history.<page 2>.<time>-q<number> = packed Keys\u0000<page 1>\u00000\u0000<time>\u0000<time>\u0000ben\u0000\u0000Second.
+Knowledge Base | kb.page.<id>.body = Driver\u0000kb-templates\u00000\u0000<time>\u0000<time>\u0000ann\u0000\u0000Second.
+Knowledge Base | kb.page.<id>.exists = true
+Knowledge Base | kb.page.<page 1>.body = Boot\u0000\u00000\u0000<time>\u0000<time>\u0000ann\u0000status/done,net\u0000Starts at [[function:main]].\u000a中 "quoted"
+Knowledge Base | kb.page.<page 1>.exists = true
+Knowledge Base | kb.page.<page 2>.body = Keys\u0000<page 1>\u00000\u0000<time>\u0000<time>\u0000ben\u0000\u0000Second.
+Knowledge Base | kb.page.<page 2>.exists = true
+Knowledge Base | kb.page.kb-templates.body = Templates\u0000\u00001000000\u0000<time>\u0000<time>\u0000GhidraKB\u0000\u0000Each page under this one is a template for new pages. Its tags and status are copied too.\u000a\u000aThese are filled in when a page is made from it:\u000a\u000a| Write | For |\u000a|---|---|\u000a| `{{title}}` | the new page's title |\u000a| `{{date}}` | today's date |\u000a| `{{function}}` | the function at the cursor, as in `[[function:{{function}}]]` |\u000a| `{{address}}` | the cursor's address, as in `[[address:{{address}}]]` |\u000a| `{{program}}` | the program's name |\u000a| `{{user}}` | your user name |\u000a\u000aA template with the same name as a built-in one is used instead of it.\u000a
+Knowledge Base | kb.page.kb-templates.exists = true
+Knowledge Base | kb.subsystem.<id> = name Network\u000adescription Frames in and out\u000acolor 2\u000afunction 00401400\u0009uart_send\u000a

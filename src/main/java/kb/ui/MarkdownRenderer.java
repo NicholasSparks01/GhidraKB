@@ -635,6 +635,8 @@ public class MarkdownRenderer {
         css.append(".message-title { font-size: ").append(size + 3).append("px; font-weight: bold; color: ")
                 .append(fg).append("; margin-bottom: 4px; }\n");
         css.append(".message-hint { color: ").append(muted).append("; }\n");
+        css.append(".welcome { margin-top: 10px; }\n");
+        css.append(".welcome-title { font-size: ").append(size + 7).append("px; font-weight: bold; }\n");
         EmbedHtml.appendStyles(css, size);
         DashboardRenderer.appendStyles(css, size);
         return css.toString();

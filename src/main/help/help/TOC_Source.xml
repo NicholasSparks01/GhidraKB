@@ -3,6 +3,7 @@
 <tocroot>
 	<tocref id="Ghidra Functionality">
 		<tocdef id="Knowledge Base" text="Knowledge Base" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html">
+			<tocdef id="Knowledge Base Getting Started" text="Getting Started" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Getting_Started" />
 			<tocdef id="Knowledge Base Pages" text="Pages" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Pages" />
 			<tocdef id="Knowledge Base Writing" text="Writing" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Writing" />
 			<tocdef id="Knowledge Base History" text="Page History" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Page_History" />
@@ -15,6 +16,7 @@
 			<tocdef id="Knowledge Base Scripts" text="Scripts" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Scripts" />
 			<tocdef id="Knowledge Base AI Agents" text="AI Agents" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#AI_Agents" />
 			<tocdef id="Knowledge Base Agent Proposals" text="Agent Proposals" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Agent_Proposals" />
+			<tocdef id="Knowledge Base About" text="About GhidraKB" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#About" />
 		</tocdef>
 	</tocref>
 </tocroot>

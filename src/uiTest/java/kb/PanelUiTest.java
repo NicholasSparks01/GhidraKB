@@ -125,9 +125,35 @@ public class PanelUiTest {
         for (String name : List.of("Dashboard", "Knowledge Graph", "Subsystem Map", "New Page", "New Sub-Page",
                 "Edit Page", "Discard Edits", "Page History", "Rename Page", "Delete Page", "Sync Folder", "Refresh", "Show Templates",
                 "Save as Template", "Export Report", "AI Agent Access",
-                "Agent Proposals", "Bold", "Italic", "Insert Reference")) {
+                "Agent Proposals", "About GhidraKB", "Bold", "Italic", "Insert Reference")) {
             assertNotNull(name, ghidra.action(name));
         }
+    }
+
+    @Test
+    public void aProgramWithoutPagesSaysHowToStart() throws Exception {
+        PageService pages = new PageService(program);
+        GhidraSession.ui(() -> pages.deleteAll(pages.loadAll()));
+        GhidraSession.until("the welcome is shown", () -> text().contains("Start your Knowledge Base"));
+        ghidra.tool.getService(ghidra.app.services.GoToService.class).goTo(function("add_five").getEntryPoint());
+        GhidraSession.until("it offers the function at the cursor", () -> text().contains("Write about add_five"));
+
+        GhidraSession.answer(() -> follow("kb-start://AGENT"), "AI Agent Access", d -> GhidraSession.press(d, "Close"));
+        GhidraSession.answer(() -> follow("kb-start://FUNCTION"), "New Page", d -> GhidraSession.press(d, "OK"));
+        GhidraSession.until("the page is being written", () -> ghidra.editor().isEditing());
+        assertTrue(ghidra.pages().pages().get(0).getMarkdownBody().contains("[[function:add_five]]"));
+        ghidra.run("Edit Page");
+        GhidraSession.until("the welcome is gone", () -> !text().contains("Start your Knowledge Base"));
+    }
+
+    @Test
+    public void aboutSaysWhichVersionThisIs() throws Exception {
+        ghidra.dialog("About GhidraKB", "About GhidraKB", d -> {
+            assertEquals(KbVersion.label(), GhidraSession.find(d, JLabel.class,
+                    l -> "about.version".equals(l.getName())).getText());
+            GhidraSession.press(d, "Copy Details");
+            GhidraSession.press(d, "Close");
+        });
     }
 
     @Test

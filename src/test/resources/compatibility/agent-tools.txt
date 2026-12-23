@@ -1,0 +1,53 @@
+kb_overview
+  program {"type":"string"}
+kb_list_pages
+  under {"type":"string"}
+  program {"type":"string"}
+kb_search
+  query (needed) {"type":"string"}
+  limit {"type":"integer","minimum":1,"maximum":50}
+  program {"type":"string"}
+kb_read_page
+  page (needed) {"type":"string"}
+  offset {"type":"integer","minimum":0,"maximum":2147483647}
+  program {"type":"string"}
+kb_about
+  target (needed) {"type":"string"}
+  program {"type":"string"}
+kb_subsystems
+  name {"type":"string"}
+  program {"type":"string"}
+kb_suggest_next
+  limit {"type":"integer","minimum":1,"maximum":50}
+  program {"type":"string"}
+kb_propose_page
+  title (needed) {"type":"string"}
+  text (needed) {"type":"string"}
+  reason (needed) {"type":"string"}
+  parent {"type":"string"}
+  tags {"type":"array","items":{"type":"string"}}
+  status {"type":"string"}
+  evidence {"type":"array","items":{"type":"string"}}
+  program {"type":"string"}
+kb_propose_edit
+  page (needed) {"type":"string"}
+  reason (needed) {"type":"string"}
+  edits {"type":"array","items":{"type":"object","properties":{"find":{"type":"string"},"replace":{"type":"string"}},"required":["find","replace"],"additionalProperties":false}}
+  append {"type":"string"}
+  add_tags {"type":"array","items":{"type":"string"}}
+  remove_tags {"type":"array","items":{"type":"string"}}
+  status {"type":"string"}
+  evidence {"type":"array","items":{"type":"string"}}
+  program {"type":"string"}
+kb_propose_subsystem
+  name (needed) {"type":"string"}
+  reason (needed) {"type":"string"}
+  description {"type":"string"}
+  add {"type":"array","items":{"type":"string"}}
+  evidence {"type":"array","items":{"type":"string"}}
+  program {"type":"string"}
+kb_proposals
+  program {"type":"string"}
+kb_withdraw
+  proposal (needed) {"type":"string"}
+  program {"type":"string"}

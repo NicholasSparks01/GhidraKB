@@ -106,7 +106,7 @@ public final class MermaidImages {
 
     /** The main screen's scale (1 on a standard display, 2 on Retina /
      *  200%), so diagrams are drawn pixel for pixel. 1 when headless. */
-    private static double screenScale() {
+    static double screenScale() {
         if (GraphicsEnvironment.isHeadless()) {
             return 1;
         }
@@ -115,7 +115,7 @@ public final class MermaidImages {
         return Math.max(1, Math.min(3, s));
     }
 
-    private static Path folder() throws IOException {
+    static synchronized Path folder() throws IOException {
         if (folder == null || !Files.isDirectory(folder)) {
             folder = Files.createTempDirectory("ghidrakb-diagrams");
             folder.toFile().deleteOnExit();

@@ -26,6 +26,7 @@ gets another label; a new GhidraKB release is only needed if something broke.
 | **0.12** Stable base (released) | Storage version marker, page history, scripting API | Older sample programs open with nothing lost |
 | **0.13** MCP: read (released) | Server, setup screen, read tools | MCP's conformance tests pass, and it works in Claude Code and one other client |
 | **0.14** MCP: propose (released) | Proposals and the review inbox | Nothing an agent writes takes effect without approval |
+| **0.15** Ready for others | First-run guide, About window, project art, compatibility checks, guide | What 1.0 promises to keep is tested |
 | **1.0-rc** | No new features: docs, manual checks, outside testers | No known data-loss or crash bugs |
 | **1.0** | Publish | All of the above |
 
@@ -50,6 +51,7 @@ published, the built zip has to pass:
 | The panel, editor, margins and dialogs in a real CodeBrowser | Every supported Ghidra |
 | MCP's own conformance tests, and MCP Inspector | Newest Ghidra |
 | Programs saved by older releases, back to 0.1.0 | Every supported Ghidra |
+| Page format, links, synced files, `kb.api` and agent tools are as recorded | Every supported Ghidra |
 | Check-in and merge with two users on a Ghidra Server | Every supported Ghidra |
 | All but the last on other systems | Windows and macOS, newest Ghidra |
 | Code scanning, and known vulnerabilities in dependencies | Every pull request |
@@ -90,4 +92,4 @@ older versions would show them as garbled text.
 ## Presentation
 
 - GitHub: a short demo.
-- In Ghidra: a short first-run guide and an About entry.
+- In Ghidra: a short first-run guide and an About entry (in 0.15).
