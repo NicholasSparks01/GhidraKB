@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /** A tool that takes a few simple arguments and answers with text. */
 final class TextTool implements McpProtocol.Tool {
@@ -95,7 +96,7 @@ final class TextTool implements McpProtocol.Tool {
         }
 
         private static boolean all(JsonArray a, Predicate<JsonElement> what) {
-            return a.asList().stream().allMatch(what);
+            return elements(a).allMatch(what);
         }
 
         private static boolean isText(JsonElement e) {
@@ -107,6 +108,11 @@ final class TextTool implements McpProtocol.Tool {
             o.addProperty("type", type);
             return o;
         }
+    }
+
+    /** (Ghidra 11.4's Gson has no asList().) */
+    private static Stream<JsonElement> elements(JsonArray a) {
+        return StreamSupport.stream(a.spliterator(), false);
     }
 
     /** Says why it didn't work out, in words the agent can act on. */
@@ -144,7 +150,7 @@ final class TextTool implements McpProtocol.Tool {
         }
 
         private Stream<JsonElement> array(String name) {
-            return given.get(name) instanceof JsonArray a ? a.asList().stream() : Stream.empty();
+            return given.get(name) instanceof JsonArray a ? elements(a) : Stream.empty();
         }
 
         /** Null if it isn't given. */
