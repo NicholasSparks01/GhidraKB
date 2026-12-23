@@ -22,6 +22,8 @@ import kb.model.KbReference;
 import kb.model.PageLinks;
 import kb.model.UserTemplates;
 import kb.storage.KbPageStore;
+import kb.storage.PageHistory;
+import kb.storage.PageHistory.Version;
 import kb.storage.Transactions;
 
 import java.util.ArrayList;
@@ -30,6 +32,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Persistence and page-management business logic. 
@@ -39,15 +42,18 @@ import java.util.Set;
 public class PageService {
 
     private final Program program;
-    private final KbPageStore store;
 
     public PageService(Program program) {
         this.program = program;
-        this.store = new KbPageStore(program);
+    }
+
+    /** Runs a change as one undo step. */
+    private void change(String description, Consumer<KbPageStore> work) {
+        Transactions.run(program, description, () -> work.accept(new KbPageStore(program)));
     }
 
     public List<KbPage> loadAll() {
-        return store.loadAll();
+        return new KbPageStore(program).loadAll();
     }
 
     public KbPage createPage(String title, String parentId, String author) {
@@ -65,27 +71,27 @@ public class PageService {
         KbPage page = new KbPage(title, parentId, author);
         page.setMarkdownBody(markdownBody);
         page.setTags(tags);
-        Transactions.run(program, "Create Knowledge Base page", () -> store.save(page));
+        change("Create Knowledge Base page", store -> store.save(page));
         return page;
     }
 
     /** Creates the templates folder if this program has none yet. */
     public void ensureTemplatesFolder() {
-        if (store.loadAll().stream().noneMatch(p -> UserTemplates.FOLDER_ID.equals(p.getId()))) {
-            Transactions.run(program, "Create Knowledge Base templates folder",
-                    () -> store.save(UserTemplates.newFolder()));
+        if (loadAll().stream().noneMatch(p -> UserTemplates.FOLDER_ID.equals(p.getId()))) {
+            change("Create Knowledge Base templates folder",
+                    store -> store.save(UserTemplates.newFolder()));
         }
     }
 
     /** Stores a page's text and tags as a template, over {@code existing}
      *  (null: a new one), creating the templates folder if needed. */
     public void saveAsTemplate(KbPage source, String name, KbPage existing, String author) {
-        boolean needsFolder = store.loadAll().stream().noneMatch(p -> UserTemplates.FOLDER_ID.equals(p.getId()));
+        boolean needsFolder = loadAll().stream().noneMatch(p -> UserTemplates.FOLDER_ID.equals(p.getId()));
         KbPage template = existing != null ? existing : new KbPage(name, UserTemplates.FOLDER_ID, author);
         template.setMarkdownBody(source.getMarkdownBody());
         template.setTags(source.getTags());
         template.touch(author);
-        Transactions.run(program, "Save Knowledge Base template", () -> {
+        change("Save Knowledge Base template", store -> {
             if (needsFolder) {
                 store.save(UserTemplates.newFolder());
             }
@@ -116,7 +122,7 @@ public class PageService {
                 newBodies.add(rewritten);
             }
         }
-        Transactions.run(program, "Rename Knowledge Base page", () -> {
+        change("Rename Knowledge Base page", store -> {
             for (int i = 0; i < relinked.size(); i++) {
                 KbPage p = relinked.get(i);
                 p.setMarkdownBody(newBodies.get(i));
@@ -140,7 +146,7 @@ public class PageService {
     public int retargetLinks(List<LinkRewriter.Retarget> retargets, String author) {
         List<KbPage> changed = new ArrayList<>();
         List<String> newBodies = new ArrayList<>();
-        for (KbPage p : store.loadAll()) {
+        for (KbPage p : loadAll()) {
             String body = p.getMarkdownBody();
             String rewritten = LinkRewriter.rewrite(body, retargets);
             if (rewritten != body) {
@@ -149,7 +155,7 @@ public class PageService {
             }
         }
         if (!changed.isEmpty()) {
-            Transactions.run(program, "Update Knowledge Base links after rename", () -> {
+            change("Update Knowledge Base links after rename", store -> {
                 for (int i = 0; i < changed.size(); i++) {
                     KbPage p = changed.get(i);
                     p.setMarkdownBody(newBodies.get(i));
@@ -162,15 +168,57 @@ public class PageService {
     }
 
     public void setTags(KbPage page, List<String> tags, String author) {
+        setTags(page, tags, author, null);
+    }
+
+    /** @param session as in {@link #saveBody(KbPage, String, String, String)} */
+    public void setTags(KbPage page, List<String> tags, String author, String session) {
         page.setTags(tags);
         page.touch(author);
-        Transactions.run(program, "Edit Knowledge Base page tags", () -> store.save(page));
+        change("Edit Knowledge Base page tags", store -> store.save(page, session));
     }
 
     public void saveBody(KbPage page, String markdown, String author) {
+        saveBody(page, markdown, author, null);
+    }
+
+    /** @param session the editing session, whose saves make one version in the
+     *         page's history ({@link PageHistory#newSession}); or null */
+    public void saveBody(KbPage page, String markdown, String author, String session) {
         page.setMarkdownBody(markdown);
         page.touch(author);
-        Transactions.run(program, "Edit Knowledge Base page", () -> store.save(page));
+        change("Edit Knowledge Base page", store -> store.save(page, session));
+    }
+
+    /** How many pages a newer GhidraKB saved in a way this one can't read. */
+    public int countNewer() {
+        return new KbPageStore(program).countNewer();
+    }
+
+    // -- history
+
+    /** A page's versions, newest first; the first is usually the page as it is
+     *  now. */
+    public List<Version> history(String pageId) {
+        return new PageHistory(program).versions(pageId);
+    }
+
+    /** Gives a page back the text and tags it had. Its name and place stay as
+     *  they are, and what it had until now is in its history. */
+    public void restore(KbPage page, Version version, String author) {
+        page.setMarkdownBody(version.page().getMarkdownBody());
+        page.setTags(version.page().getTags());
+        page.touch(author);
+        change("Restore Knowledge Base page", store -> store.save(page, PageHistory.newSession()));
+    }
+
+    /** Takes back what an editing session changed in the text, as if it had
+     *  never been edited. What was typed stays in the page's history. */
+    public void discardEdits(KbPage page, KbPage asItWas) {
+        page.setMarkdownBody(asItWas.getMarkdownBody());
+        page.setLastModifiedAt(asItWas.getLastModifiedAt());
+        page.setLastModifiedBy(asItWas.getLastModifiedBy());
+        change("Discard Knowledge Base edits", store -> store.save(page));
     }
 
     // Needed to ensure a page can be deleted. Must first move subpages
@@ -179,7 +227,7 @@ public class PageService {
     }
 
     public void delete(KbPage page) {
-        Transactions.run(program, "Delete Knowledge Base page", () -> store.delete(page.getId()));
+        change("Delete Knowledge Base page", store -> store.delete(page.getId()));
     }
 
     /** A page and every page under it, deepest first (children before
@@ -206,11 +254,7 @@ public class PageService {
     /** Deletes these pages in one transaction (one undo step). */
     public void deleteAll(List<KbPage> pages) {
         String name = pages.size() == 1 ? "Delete Knowledge Base page" : "Delete Knowledge Base pages";
-        Transactions.run(program, name, () -> {
-            for (KbPage p : pages) {
-                store.delete(p.getId());
-            }
-        });
+        change(name, store -> store.deleteAll(pages.stream().map(KbPage::getId).toList()));
     }
 
     // Would parenting dragged under targetParentOrNull create a cycle?
@@ -272,7 +316,7 @@ public class PageService {
         destSiblings.add(insertIndex, dragged);
 
         dragged.setParentId(newParentId);
-        Transactions.run(program, "Move Knowledge Base page", () -> {
+        change("Move Knowledge Base page", store -> {
             for (int i = 0; i < destSiblings.size(); i++) {
                 KbPage p = destSiblings.get(i);
                 p.setSortOrder(i);

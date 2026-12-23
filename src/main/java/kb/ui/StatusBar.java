@@ -35,6 +35,8 @@ public class StatusBar extends JPanel {
     private final JLabel version = new JLabel(KbVersion.label());
     private String syncText = " ";
     private boolean syncing;
+    private int pages;
+    private int newer;
 
     public StatusBar() {
         super(new BorderLayout(12, 0));
@@ -52,11 +54,27 @@ public class StatusBar extends JPanel {
     }
 
     public void setPageCount(int pages) {
-        left.setText(pages == 1 ? "1 page" : pages + " pages");
+        this.pages = pages;
+        showPages();
+    }
+
+    /** @param newer how many pages only a later GhidraKB can read */
+    public void setNewerPages(int newer) {
+        this.newer = newer;
+        showPages();
+    }
+
+    private void showPages() {
+        String text = pages == 1 ? "1 page" : pages + " pages";
+        left.setText(newer == 0 ? text : text + ", and " + newer + " that " + (newer == 1 ? "needs" : "need")
+                + " a newer GhidraKB");
+        left.setToolTipText(newer == 0 ? null : "Saved by a newer GhidraKB in a way this one can't read. They're "
+                + "left as they are. Update GhidraKB to see them; until then, syncing with a folder is paused.");
     }
 
     public void setNoProgram() {
         left.setText("No program open");
+        left.setToolTipText(null);
         right.setText(" ");
         right.setToolTipText(null);
     }

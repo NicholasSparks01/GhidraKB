@@ -85,6 +85,11 @@ public class SyncService {
     /** One reconcile pass; true if it changed any page or file. Safe off
      *  the Swing thread (the resolver is asked from the calling thread). */
     public boolean reconcile(MarkdownSyncEngine.ConflictResolver resolver) {
+        if (new PageService(program).countNewer() > 0) {
+            // The files of pages this version can't read would look like new
+            // notes, and be added a second time.
+            return false;
+        }
         return new MarkdownSyncEngine(program).reconcile(resolver);
     }
 

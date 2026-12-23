@@ -154,8 +154,13 @@ public class KbPage {
         }
     }
 
+    /** Marks the page as changed now, and in any case after its last change:
+     *  its history is in this order, also for changes within a millisecond or
+     *  by someone whose clock is ahead (by up to a day: more is a mistake). */
     public void touch(String editor) {
-        this.lastModifiedAt = System.currentTimeMillis();
+        long now = System.currentTimeMillis();
+        this.lastModifiedAt = lastModifiedAt >= now && lastModifiedAt - now < 24 * 60 * 60 * 1000L
+                ? lastModifiedAt + 1 : now;
         this.lastModifiedBy = editor;
     }
 

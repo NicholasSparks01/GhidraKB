@@ -44,6 +44,7 @@ import ghidra.program.database.ProgramDB;
 import ghidra.util.task.TaskMonitor;
 import kb.model.KbPage;
 import kb.model.UserTemplates;
+import kb.storage.PageHistory.Version;
 import kb.subsystem.Subsystem;
 import kb.subsystem.SubsystemService;
 
@@ -115,6 +116,20 @@ public class UpgradeTest {
     }
 
     @Test
+    public void historyIsStillThere() throws Exception {
+        Assume.assumeTrue(minor >= 12);
+        ProgramDB program = open(sample);
+        try {
+            List<Version> versions = new PageService(program).history(byTitle(program).get("Keys").getId());
+            assertTrue(versions.get(0).isCurrent(byTitle(program).get("Keys")));
+            assertTrue(versions.stream().anyMatch(v -> v.author().equals("reviewer")
+                    && v.page().getMarkdownBody().equals(SampleMaker.KEYS_DRAFT)));
+        } finally {
+            program.release(this);
+        }
+    }
+
+    @Test
     public void itCanBeEditedSavedAndReopened() throws Exception {
         File saved = new File(folder.getRoot(), "saved.gzf");
         ProgramDB program = open(sample);
@@ -132,6 +147,10 @@ public class UpgradeTest {
             KbPage added = byTitle(program).get("New");
             assertEquals("New text.", added.getMarkdownBody());
             assertEquals(byTitle(program).get("Keys").getId(), added.getParentId());
+            assertTrue("what an older release wrote is in the history of the page", new PageService(program)
+                    .history(added.getParentId()).stream()
+                    .anyMatch(v -> v.page().getMarkdownBody().equals(SampleMaker.KEYS_BODY)
+                            && v.author().equals(SampleMaker.AUTHOR)));
             new PageService(program).deleteAll(List.of(added));
             checkPages(program, "Changed now.");
             if (minor >= 5) {

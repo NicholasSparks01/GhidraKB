@@ -78,7 +78,7 @@ Base**.
   with sub-pages deletes them too, after a confirmation saying how many;
   one **Edit -> Undo** in the CodeBrowser brings them all back.
 - Every page shows its place in the tree, its title, and who last edited
-  it and when.
+  it and when. Its [history](#page-history) has the versions before.
 
 Toolbar actions have key bindings (when the panel has focus), all
 rebindable under **Edit -> Tool Options -> Key Bindings**:
@@ -123,7 +123,8 @@ and **Mentioned here**.
 Double-click a page (or press **Edit**) to start editing. Changes autosave
 as you type; **Done**, or clicking away, commits and re-renders. While
 editing, **Preview** shows the rendered page beside the editor, updating as
-you type (the choice is remembered).
+you type (the choice is remembered). The cross, **Discard edits**, stops
+editing and puts the text back as it was.
 
 Supported markdown:
 
@@ -218,6 +219,22 @@ opens the completion list. Keyboard shortcuts:
 The first three are rebindable via Ghidra's **Edit -> Tool Options -> Key
 Bindings** (search "Knowledge Base"); the completion keys belong to the
 editor.
+
+## Page history
+
+The clock beside **Edit** (or **Page History...** in the panel's menu or a
+page's right-click menu) lists a page's earlier versions, with who wrote each
+and when. Pick one to see what differs from the page now, or untick **Compare
+with the page as it is now** to see what changed in that version. **Restore
+This Version** gives the page its text and tags back; what it had until then
+stays in the history, so you can always return.
+
+There's one version per stretch of editing, not per autosave; several quick
+changes in a row (tags, checkboxes, a rename) count as one too. Discarded edits
+are kept as well. The last 20 versions of each page are stored in the Program
+beside it: they're still there after closing Ghidra, and shared with everyone
+working on it. When two people changed the same page, both texts are in its
+history after the merge, whichever one was chosen.
 
 ## Links
 
@@ -456,8 +473,48 @@ the program.
 
 Pages live in the Program's Options, so they check in/out and merge like
 everything else. Two people editing different pages never conflicts;
-editing the *same* page shows up as a normal Ghidra merge conflict. The same
-goes for subsystems.
+editing the *same* page shows up as a normal Ghidra merge conflict, and the
+version that isn't chosen is still in the page's [history](#page-history). The
+same goes for subsystems, except that they have no history.
+
+If someone saves pages with a later GhidraKB in a way yours can't read, those
+pages are left as they are, and the status bar says how many there are.
+
+## Scripts
+
+`kb.api.KnowledgeBase` gives Ghidra scripts the same Knowledge Base the panel
+shows, in the CodeBrowser and headless:
+
+```java
+import kb.api.KnowledgeBase;
+import kb.api.Page;
+
+KnowledgeBase kb = KnowledgeBase.of(currentProgram);
+Page page = kb.create("Boot", null, "Starts at " + kb.link(currentFunction) + ".");
+kb.setStatus(page, "In progress");
+for (Page p : kb.search("tag:crypto status:done")) {
+    println(p.title());
+}
+```
+
+It can read, search, write, move and delete pages, find those about a function,
+address or data type, go through a page's history, fill subsystems, and write
+the report. [KnowledgeBase.java](src/main/java/kb/api/KnowledgeBase.java) has
+all of it. What a script does to a page is one version in its history.
+
+Two scripts come with GhidraKB, under **Knowledge Base** in the Script Manager:
+
+- **KnowledgeBaseFunctionPageScript** makes a page about the function at the
+  cursor, with its code, callers and callees.
+- **KnowledgeBaseExportScript** writes the report. Headless:
+
+```
+analyzeHeadless <project folder> <project> -process <program> -noanalysis -readOnly \
+    -postScript KnowledgeBaseExportScript.java report.md
+```
+
+From 1.0 on, `kb.api` only gains things until 2.0. Anything outside it can
+change in any release.
 
 ## Development
 
@@ -466,7 +523,8 @@ Thin Ghidra glue over plain controllers/services:
 - `KnowledgeBasePlugin` / `KnowledgeBaseProvider` -- plugin + docking panel
 - `PageController` / `TreeController` / `EditorController` -- UI orchestration
 - `PageService` / `SyncService` -- business logic
-- `kb.storage` -- persistence (`KbPageStore`, `KbPageCodec`)
+- `kb.api` -- what scripts can use
+- `kb.storage` -- persistence (`KbPageStore`, `KbPageCodec`, `PageHistory`)
 - `kb.sync` -- markdown-folder sync
 - `kb.mentions` -- the "Mentioned here" reverse index (`MentionIndex`, and
   `MentionIndexBuilder`, which resolves links against the Program), kept

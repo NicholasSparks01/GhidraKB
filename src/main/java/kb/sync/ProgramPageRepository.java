@@ -25,7 +25,7 @@ import java.util.List;
 public final class ProgramPageRepository implements PageRepository {
 
     private final Program program;
-    private final KbPageStore store;
+    private KbPageStore store;
 
     public ProgramPageRepository(Program program) {
         this.program = program;
@@ -49,6 +49,7 @@ public final class ProgramPageRepository implements PageRepository {
 
     @Override
     public int begin(String description) {
+        store = new KbPageStore(program); // it reads the history once
         return program.startTransaction(description);
     }
 

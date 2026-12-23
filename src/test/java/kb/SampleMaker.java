@@ -50,6 +50,7 @@ public final class SampleMaker {
             ```
             """;
     static final String KEYS_BODY = "Under Boot. Quotes \" and ' and \\ and a tab\there.";
+    static final String KEYS_DRAFT = "A draft \u2013 \u4e2d.";
     static final String TEMPLATE_BODY = "## {{title}}\n\n[[function:{{function}}]]\n";
     static final List<String> TAGS = List.of("boot", "needs-review", "\u4e2d\u6587");
 
@@ -70,7 +71,11 @@ public final class SampleMaker {
         Object pages = Class.forName("kb.PageService").getConstructor(Program.class).newInstance(program);
         Object boot = page(pages, "Boot \u2013 loader", null, BOOT_BODY);
         call(pages, "setTags", boot, TAGS, AUTHOR);
-        page(pages, "Keys", (String) call(boot, "getId"), KEYS_BODY);
+        Object keys = page(pages, "Keys", (String) call(boot, "getId"), KEYS_BODY);
+        if (has(pages, "history")) { // from v0.12.0
+            call(pages, "saveBody", keys, KEYS_DRAFT, "reviewer");
+            call(pages, "saveBody", keys, KEYS_BODY, AUTHOR);
+        }
         page(pages, "Empty", null, "");
 
         if (has(pages, "saveAsTemplate")) { // from v0.6.0

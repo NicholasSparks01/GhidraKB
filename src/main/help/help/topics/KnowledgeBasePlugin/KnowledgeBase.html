@@ -92,7 +92,9 @@
 
     <P><A name="Edit_Page"></A>Double-click a page, or press <B>Edit</B> (Ctrl+E), to edit it.
     Changes save as you type; <B>Done</B>, or clicking away, returns to the rendered page.
-    <B>Preview</B> shows the rendered page beside the editor while you type.</P>
+    <B>Preview</B> shows the rendered page beside the editor while you type. The cross,
+    <B>Discard edits</B>, stops editing and puts the text back as it was; what you typed stays in the
+    page's <A href="#Page_History">history</A>.</P>
 
     <TABLE border="1" cellpadding="4">
       <TR><TH>Write</TH><TH>For</TH></TR>
@@ -149,6 +151,19 @@
     anywhere. Styling (<CODE>classDef</CODE>, <CODE>style</CODE>) and subgraph boxes are ignored.
     Other diagram types, and diagrams with mistakes, show what's wrong above their source. Turn
     this off under <A href="#Options">Options</A> to see the source instead.</P>
+
+    <H2><A name="Page_History"></A>Page History</H2>
+
+    <P>The clock beside <B>Edit</B>, or <B>Page History&hellip;</B> in the panel's menu and a page's
+    right-click menu, lists the page's earlier versions. Pick one to see how it differs from the page
+    now; untick <B>Compare with the page as it is now</B> to see what changed in that version.
+    <B>Restore This Version</B> gives the page its text and tags back. What the page had until then
+    stays in its history.</P>
+
+    <P>Each stretch of editing makes one version, as do several quick changes in a row, such as tags
+    and checkboxes. The last 20 of each page are kept in the program, so they're there after closing
+    Ghidra and for everyone working on it. If two people changed a page and one version was chosen in
+    a merge, the other is in the page's history.</P>
 
     <H2><A name="Links"></A>Links</H2>
 
@@ -219,6 +234,13 @@
     full (up to 2,000 lines each). Bookmark categories get a table each, and a table at the end lists
     every address the pages refer to. Links that no longer lead anywhere are marked
     <I>(not found)</I>, and <CODE>```mermaid</CODE> diagrams stay as their source.</P>
+
+    <H2><A name="Scripts"></A>Scripts</H2>
+
+    <P>Ghidra scripts can use the Knowledge Base through <CODE>kb.api.KnowledgeBase</CODE>, headless
+    too: <CODE>KnowledgeBase kb = KnowledgeBase.of(currentProgram);</CODE>. Two scripts under
+    <B>Knowledge Base</B> in the Script Manager show how: one makes a page about the function at the
+    cursor, the other exports the report. The README has more.</P>
 
     <H2><A name="Discovery"></A>Knowledge Discovery</H2>
 

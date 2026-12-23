@@ -39,6 +39,8 @@ import java.util.regex.Pattern;
  * a field-count limit that leaves the tail intact. tags is a comma-joined
  * list (commas are forbidden in tags, so no escaping is needed).
  *
+ * This is format 1 (see {@link StorageFormat} for how it can grow).
+ *
  * THE ONE INVARIANT THAT KEEPS decode() ALIGNED: every field *before* the
  * body must contain exactly zero NUL bytes, otherwise decode() would see too
  * many separators and shift every subsequent field. {@link #sanitizeField}

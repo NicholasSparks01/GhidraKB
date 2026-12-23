@@ -29,9 +29,10 @@ import java.util.UUID;
  * @param pageId the page written about it, or ""
  * @param position where an analyst put it on the map; null to let the
  *        map place it
+ * @param unknown stored lines this version doesn't know, from a later one
  */
 public record Subsystem(String id, String name, String description, int color, String pageId,
-        Position position, List<Member> members) {
+        Position position, List<Member> members, List<String> unknown) {
 
     /** The middle of the top edge of its box on the map (so a box that
      *  grows, grows downwards). */
@@ -63,6 +64,12 @@ public record Subsystem(String id, String name, String description, int color, S
         description = description == null ? "" : description;
         pageId = pageId == null ? "" : pageId;
         members = List.copyOf(members);
+        unknown = List.copyOf(unknown);
+    }
+
+    public Subsystem(String id, String name, String description, int color, String pageId, Position position,
+            List<Member> members) {
+        this(id, name, description, color, pageId, position, members, List.of());
     }
 
     public static Subsystem create(String name, String description, int color) {
@@ -70,19 +77,19 @@ public record Subsystem(String id, String name, String description, int color, S
     }
 
     public Subsystem withDetails(String newName, String newDescription, int newColor) {
-        return new Subsystem(id, newName, newDescription, newColor, pageId, position, members);
+        return new Subsystem(id, newName, newDescription, newColor, pageId, position, members, unknown);
     }
 
     public Subsystem withPage(String newPageId) {
-        return new Subsystem(id, name, description, color, newPageId, position, members);
+        return new Subsystem(id, name, description, color, newPageId, position, members, unknown);
     }
 
     public Subsystem withPosition(Position newPosition) {
-        return new Subsystem(id, name, description, color, pageId, newPosition, members);
+        return new Subsystem(id, name, description, color, pageId, newPosition, members, unknown);
     }
 
     public Subsystem withMembers(List<Member> newMembers) {
-        return new Subsystem(id, name, description, color, pageId, position, newMembers);
+        return new Subsystem(id, name, description, color, pageId, position, newMembers, unknown);
     }
 
     public boolean has(Member member) {

@@ -72,6 +72,8 @@ public class TreeController {
 
         void onRenameNote();
 
+        void onShowHistory();
+
         void onSaveAsTemplate();
 
         void onDeleteNote();
@@ -91,6 +93,7 @@ public class TreeController {
     private JMenuItem renameMenuItem;
     private JMenuItem deleteMenuItem;
     private JMenuItem templateMenuItem;
+    private JMenuItem historyMenuItem;
     private String contextMenuParentId;
 
     private final KbTreeBuilder treeBuilder = new KbTreeBuilder();
@@ -278,7 +281,6 @@ public class TreeController {
      *  program, so it's safe (and fast) to call on every keystroke. */
     private void applyFilter() {
         PageQuery query = PageQuery.parse(searchField.getText());
-        String keywordLower = query.text();
         KbReference.Type typeFilter = (KbReference.Type) refTypeFilter.getSelectedItem();
         boolean filterActive = !query.isEmpty() || typeFilter != null;
 
@@ -289,7 +291,7 @@ public class TreeController {
         } else {
             Set<String> matchedIds = new HashSet<>();
             for (KbPage page : allPages) {
-                if (query.matchesTags(page.getTags()) && matchesFilter(page, keywordLower, typeFilter)) {
+                if (matchesFilter(page, query, typeFilter)) {
                     matchedIds.add(page.getId());
                 }
             }
@@ -303,7 +305,7 @@ public class TreeController {
         if (filterActive) {
             int matched = 0;
             for (KbPage page : allPages) {
-                if (query.matchesTags(page.getTags()) && matchesFilter(page, keywordLower, typeFilter)) {
+                if (matchesFilter(page, query, typeFilter)) {
                     matched++;
                 }
             }
@@ -314,28 +316,17 @@ public class TreeController {
     }
 
     /** True if the page itself satisfies the keyword/reference-type
-     *  filter. keywordLower empty and/or typeFilter null mean "no
+     *  filter. An empty query and/or typeFilter null mean "no
      *  constraint on this dimension". Body text already contains the raw
      *  [[type:target|label]] markdown for every reference (see
      *  KbPageStore), so a body substring search also covers reference
      *  targets/labels without needing to scan page.getReferences() too.
      *  Tags aren't part of the body, so they're checked separately*/
-    private boolean matchesFilter(KbPage page, String keywordLower, KbReference.Type typeFilter) {
+    private static boolean matchesFilter(KbPage page, PageQuery query, KbReference.Type typeFilter) {
         if (typeFilter != null && page.getReferences().stream().noneMatch(r -> r.getType() == typeFilter)) {
             return false;
         }
-        if (keywordLower.isEmpty()) {
-            return true;
-        }
-        String title = page.getTitle();
-        String body = page.getMarkdownBody();
-        if (title != null && title.toLowerCase().contains(keywordLower)) {
-            return true;
-        }
-        if (body != null && body.toLowerCase().contains(keywordLower)) {
-            return true;
-        }
-        return page.getTags().stream().anyMatch(tag -> tag.toLowerCase().contains(keywordLower));
+        return query.matches(page.getTitle(), page.getMarkdownBody(), page.getTags());
     }
 
     /** Expands a set of matched page ids to also include every ancestor
@@ -384,6 +375,10 @@ public class TreeController {
         renameMenuItem.addActionListener(e -> contextMenuListener.onRenameNote());
         contextMenu.add(renameMenuItem);
 
+        historyMenuItem = new JMenuItem("Page History\u2026");
+        historyMenuItem.addActionListener(e -> contextMenuListener.onShowHistory());
+        contextMenu.add(historyMenuItem);
+
         templateMenuItem = new JMenuItem("Save as Template\u2026");
         templateMenuItem.addActionListener(e -> contextMenuListener.onSaveAsTemplate());
         contextMenu.add(templateMenuItem);
@@ -417,6 +412,7 @@ public class TreeController {
         renameMenuItem.setEnabled(clickedPage != null);
         deleteMenuItem.setEnabled(clickedPage != null);
         templateMenuItem.setEnabled(clickedPage != null);
+        historyMenuItem.setEnabled(clickedPage != null);
         contextMenu.show(e.getComponent(), e.getX(), e.getY());
     }
 

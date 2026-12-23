@@ -35,6 +35,7 @@ import java.util.stream.Stream;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JEditorPane;
+import javax.swing.JList;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
@@ -111,7 +112,7 @@ public class PanelUiTest {
     @Test
     public void everyActionIsThere() {
         for (String name : List.of("Dashboard", "Knowledge Graph", "Subsystem Map", "New Page", "New Sub-Page",
-                "Edit Page", "Rename Page", "Delete Page", "Sync Folder", "Refresh", "Show Templates",
+                "Edit Page", "Discard Edits", "Page History", "Rename Page", "Delete Page", "Sync Folder", "Refresh", "Show Templates",
                 "Save as Template", "Export Report", "Bold", "Italic", "Insert Reference")) {
             assertNotNull(name, ghidra.action(name));
         }
@@ -199,6 +200,71 @@ public class PanelUiTest {
         GhidraSession.until("deleted", () -> ghidra.pages().pages().size() == 1);
         GhidraSession.ui(() -> program.undo());
         GhidraSession.until("back after undo", () -> page("Network") != null);
+    }
+
+    @Test
+    public void anEarlierVersionIsComparedAndRestored() throws Exception {
+        select(net);
+        edit("Second. ");
+        GhidraSession.until("it's shown", () -> text().contains("Second."));
+        edit("Third. ");
+        GhidraSession.until("it's shown", () -> text().contains("Third."));
+        ghidra.dialog("Page History", "Page History", d -> {
+            JList<?> versions = GhidraSession.find(d, JList.class);
+            assertEquals("the ones before now", 2, versions.getModel().getSize());
+            versions.setSelectedIndex(1);
+            String diff = shownIn(d);
+            assertTrue(diff, diff.contains("+ Third. Second. Sends with"));
+            assertTrue(diff, diff.contains("\u2212 Sends with"));
+            GhidraSession.press(d, "Restore This Version");
+        });
+        GhidraSession.until("it's as it was", () -> page("Net").getMarkdownBody().startsWith("Sends with"));
+        GhidraSession.until("and shown", () -> text().contains("Sends with") && !text().contains("Second."));
+        ghidra.dialog("Page History", "Page History", d -> {
+            assertEquals("nothing was lost", 3, GhidraSession.find(d, JList.class).getModel().getSize());
+            GhidraSession.press(d, "Close");
+        });
+    }
+
+    private static String shownIn(Component dialog) throws Exception {
+        JEditorPane pane = GhidraSession.find(dialog, JEditorPane.class);
+        return pane.getDocument().getText(0, pane.getDocument().getLength()).replace('\u00a0', ' ');
+    }
+
+    /** Edits the page shown, and finishes. */
+    private void edit(String added) throws Exception {
+        ghidra.run("Edit Page");
+        type(added);
+        ghidra.run("Edit Page");
+    }
+
+    @Test
+    public void editsCanBeDiscarded() throws Exception {
+        select(net);
+        ghidra.run("Edit Page");
+        type("A mistake. ");
+        GhidraSession.until("it's autosaved", () -> page("Net").getMarkdownBody().contains("A mistake."));
+        type("Another. ");
+        ghidra.run("Discard Edits");
+        GhidraSession.ui(() -> assertFalse(ghidra.editor().isEditing()));
+        KbPage now = page("Net");
+        assertEquals(net.getMarkdownBody(), now.getMarkdownBody());
+        assertEquals("as if it wasn't edited", net.getLastModifiedAt(), now.getLastModifiedAt());
+        GhidraSession.until("it's shown", () -> !text().contains("mistake"));
+        assertTrue("but it's still there", new PageService(program).history(net.getId()).stream()
+                .anyMatch(v -> v.page().getMarkdownBody().startsWith("A mistake. Another. ")));
+    }
+
+    @Test
+    public void pagesFromANewerGhidraKBAreLeftAlone() throws Exception {
+        String key = "kb.page." + net.getId() + ".body";
+        change(() -> program.getOptions("Knowledge Base").setString(key, "\u00012\0later"));
+        GhidraSession.until("it says so", () -> ((javax.swing.JLabel) GhidraSession.field(
+                GhidraSession.field(ghidra.panel(), "statusBar"), "left")).getText()
+                        .equals("1 page, and 1 that needs a newer GhidraKB"));
+        select(boot);
+        edit("Still works. ");
+        assertEquals("\u00012\0later", program.getOptions("Knowledge Base").getString(key, null));
     }
 
     @Test
@@ -429,6 +495,7 @@ public class PanelUiTest {
         }
         throw new AssertionError("No link to " + target);
     }
+
 
     private Address address(long offset) {
         return program.getAddressFactory().getDefaultAddressSpace().getAddress(offset);
