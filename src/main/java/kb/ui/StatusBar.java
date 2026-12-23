@@ -19,8 +19,11 @@ import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
+import java.awt.Cursor;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 
 import ghidra.framework.Application;
 import kb.KbVersion;
@@ -32,17 +35,29 @@ public class StatusBar extends JPanel {
 
     private final JLabel left = new JLabel(" ");
     private final JLabel right = new JLabel(" ");
+    private final JLabel agents = new JLabel();
     private final JLabel version = new JLabel(KbVersion.label());
     private String syncText = " ";
     private boolean syncing;
     private int pages;
     private int newer;
 
-    public StatusBar() {
+    /** @param openAgents run when the note about agents is clicked */
+    public StatusBar(Runnable openAgents) {
         super(new BorderLayout(12, 0));
+        agents.setVisible(false);
+        agents.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
+        agents.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        agents.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                openAgents.run();
+            }
+        });
         add(left, BorderLayout.WEST);
         JPanel end = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         end.setOpaque(false);
+        end.add(agents);
         end.add(right);
         version.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
         version.setToolTipText("GhidraKB " + KbVersion.get() + " on Ghidra "
@@ -70,6 +85,15 @@ public class StatusBar extends JPanel {
                 + " a newer GhidraKB");
         left.setToolTipText(newer == 0 ? null : "Saved by a newer GhidraKB in a way this one can't read. They're "
                 + "left as they are. Update GhidraKB to see them; until then, syncing with a folder is paused.");
+    }
+
+    /** @param text whether agents have access; null if that's off
+     *  @param problem why it doesn't work, or null */
+    public void setAgents(String text, String problem) {
+        agents.setText(text);
+        agents.setVisible(text != null);
+        agents.setToolTipText(problem != null ? problem : "AI agents on this computer that have the token can read "
+                + "the Knowledge Base of every open program. Click to see what they ask, or to turn it off.");
     }
 
     public void setNoProgram() {
@@ -121,6 +145,8 @@ public class StatusBar extends JPanel {
         left.setFont(small);
         right.setFont(small);
         version.setFont(small);
+        agents.setFont(small);
+        agents.setForeground(KbTheme.accent());
         left.setForeground(KbTheme.muted());
         right.setForeground(KbTheme.muted());
         version.setForeground(KbTheme.muted());

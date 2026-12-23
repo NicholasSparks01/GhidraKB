@@ -154,3 +154,19 @@ tasks.register('makeSample', JavaExec) {
     args file("src/test/resources/samples/${version}.gzf").absolutePath
     systemProperty 'java.awt.headless', 'true'
 }
+
+// The server for AI agents, with a small program behind it, to try clients on:
+//   gradlew mcpTestServer -PmcpPort=8418 -PmcpToken=<16 characters or more>
+// -PmcpConformance adds what MCP's conformance tests need.
+tasks.register('mcpTestServer', JavaExec) {
+    group = 'verification'
+    description = 'Runs the server for AI agents on a test program, until stopped.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'kb.mcp.McpTestServer'
+    args providers.gradleProperty('mcpPort').getOrElse('8418'),
+            providers.gradleProperty('mcpToken').getOrElse('kb_for_testing_only')
+    if (providers.gradleProperty('mcpConformance').isPresent()) {
+        args 'conformance'
+    }
+    systemProperty 'java.awt.headless', 'true'
+}

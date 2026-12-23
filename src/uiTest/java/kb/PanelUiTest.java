@@ -29,6 +29,11 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import javax.swing.JCheckBox;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -57,6 +62,7 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.util.task.TaskMonitor;
+import kb.mcp.AgentAccess;
 import kb.model.KbPage;
 
 /** The panel, its dialogs and its margin icons, in a real CodeBrowser. */
@@ -113,7 +119,7 @@ public class PanelUiTest {
     public void everyActionIsThere() {
         for (String name : List.of("Dashboard", "Knowledge Graph", "Subsystem Map", "New Page", "New Sub-Page",
                 "Edit Page", "Discard Edits", "Page History", "Rename Page", "Delete Page", "Sync Folder", "Refresh", "Show Templates",
-                "Save as Template", "Export Report", "Bold", "Italic", "Insert Reference")) {
+                "Save as Template", "Export Report", "AI Agent Access", "Bold", "Italic", "Insert Reference")) {
             assertNotNull(name, ghidra.action(name));
         }
     }
@@ -254,6 +260,67 @@ public class PanelUiTest {
         assertTrue("but it's still there", new PageService(program).history(net.getId()).stream()
                 .anyMatch(v -> v.page().getMarkdownBody().startsWith("A mistake. Another. ")));
     }
+
+    /** Turned on in the dialog, asked by a program with the token, and turned
+     *  off again. */
+    @Test
+    public void agentsReadOnlyWhenTheyMay() throws Exception {
+        AgentAccess access = AgentAccess.get();
+        assertFalse("off to begin with", access.isEnabled());
+        assertFalse(agentsNote().isVisible());
+        int free;
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0)) {
+            free = s.getLocalPort();
+        }
+        HttpClient http = HttpClient.newHttpClient();
+        ghidra.dialog("AI Agent Access", "AI Agent Access", d -> {
+            JTextField port = GhidraSession.find(d, JTextField.class, f -> "agents.port".equals(f.getName()));
+            JCheckBox on = GhidraSession.find(d, JCheckBox.class, c -> "agents.enabled".equals(c.getName()));
+            JTextArea setup = GhidraSession.find(d, JTextArea.class, a -> "agents.setup".equals(a.getName()));
+            port.setText("80");
+            on.doClick();
+            assertFalse("not at that port", access.isEnabled() || on.isSelected());
+            port.setText("" + free);
+            on.doClick();
+            assertTrue(access.problem(), access.isRunning());
+            assertTrue(setup.getText(), setup.getText().contains(access.url())
+                    && !setup.getText().contains(access.token()));
+            assertTrue("ticked", on.isSelected());
+            GhidraSession.press(d, "Close");
+        });
+        try {
+            GhidraSession.until("the panel says so", () -> agentsNote().isVisible()
+                    && agentsNote().getText().equals("Agents can read"));
+            String page = ask(http, access, "kb_read_page", "{\"page\":\"Net\"}");
+            assertTrue(page, page.contains("Sends with [[function:uart_send]]."));
+            // Typed, and not left yet
+            select(net);
+            ghidra.run("Edit Page");
+            type("More to come. ");
+            GhidraSession.until("what's autosaved is there too", () -> ask(http, access, "kb_read_page",
+                    "{\"page\":\"Net\"}").contains("More to come."));
+            assertEquals("kb_read_page", access.requests().get(0).tool());
+            ghidra.discard(program);
+            GhidraSession.until("a closed program is out of reach", () -> ask(http, access, "kb_overview", "{}")
+                    .contains("No program is open in Ghidra."));
+        } finally {
+            access.set(false, AgentAccess.USUAL_PORT);
+        }
+        GhidraSession.until("the note is gone", () -> !agentsNote().isVisible());
+    }
+
+    private static String ask(HttpClient http, AgentAccess access, String tool, String arguments) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create(access.url())).header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + access.token()).POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
+                                + "\",\"arguments\":" + arguments + "}}")).build(),
+                HttpResponse.BodyHandlers.ofString()).body();
+    }
+
+    private javax.swing.JLabel agentsNote() throws Exception {
+        return (javax.swing.JLabel) GhidraSession.field(GhidraSession.field(ghidra.panel(), "statusBar"), "agents");
+    }
+
 
     @Test
     public void pagesFromANewerGhidraKBAreLeftAlone() throws Exception {

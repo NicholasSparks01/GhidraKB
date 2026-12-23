@@ -39,6 +39,9 @@ import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
 import ghidra.util.HelpLocation;
 import ghidra.util.Msg;
+import ghidra.app.services.ProgramManager;
+import kb.mcp.AgentAccess;
+import kb.mcp.OpenPrograms;
 import kb.discovery.DiscoveryService;
 import kb.links.ReferenceCandidates;
 import kb.model.KbReference;
@@ -80,6 +83,7 @@ import java.util.List;
 public class KnowledgeBasePlugin extends ProgramPlugin {
 
     private KnowledgeBaseProvider provider;
+    private AgentAccess.Browser browser; // what agents can read here
 
     public KnowledgeBasePlugin(PluginTool tool) {
         super(tool);
@@ -89,10 +93,13 @@ public class KnowledgeBasePlugin extends ProgramPlugin {
     protected void init() {
         provider = new KnowledgeBaseProvider(tool, currentProgram);
         createContextAction();
+        browser = AgentAccess.get().open();
+        showPrograms(null);
     }
 
     @Override
     protected void dispose() {
+        AgentAccess.get().close(browser);
         functionsContext = null;
         candidatesContext = null;
         provider.dispose();
@@ -105,11 +112,13 @@ public class KnowledgeBasePlugin extends ProgramPlugin {
         // the *active* one if multiple programs are open; we only swap the
         // panel's contents on activation, not on open, to avoid showing data
         // for a program the user hasn't actually switched to.
+        showPrograms(null);
     }
 
     @Override
     protected void programActivated(Program program) {
         provider.programOpened(program);
+        showPrograms(null);
     }
 
     @Override
@@ -120,6 +129,7 @@ public class KnowledgeBasePlugin extends ProgramPlugin {
     @Override
     protected void locationChanged(ProgramLocation loc) {
         provider.locationChanged(loc);
+        AgentAccess.get().use(browser);
     }
 
     @Override
@@ -127,6 +137,23 @@ public class KnowledgeBasePlugin extends ProgramPlugin {
         if (program == currentProgram || currentProgram == null) {
             provider.programClosed();
         }
+        showPrograms(program);
+    }
+
+    /** Tells agents' access which programs are open.
+     *
+     * @param closing one that's on its way out; or null */
+    private void showPrograms(Program closing) {
+        if (browser == null) {
+            return; // still starting
+        }
+        ProgramManager manager = tool.getService(ProgramManager.class);
+        List<Program> open = new ArrayList<>(manager == null
+                ? currentProgram == null ? List.of() : List.of(currentProgram)
+                : List.of(manager.getAllOpenPrograms()));
+        open.remove(closing);
+        Program current = currentProgram == closing || !open.contains(currentProgram) ? null : currentProgram;
+        AgentAccess.get().show(browser, new OpenPrograms(List.copyOf(open), current));
     }
 
     /** Ghidra calls this on every plugin before closing a program (also when
