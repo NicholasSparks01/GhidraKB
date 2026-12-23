@@ -96,6 +96,8 @@ and the details.
 
 - Something's wrong, or missing? [Open an issue](https://github.com/NicholasSparks01/GhidraKB/issues/new/choose).
   **About GhidraKB** in the panel's menu has the versions to mention.
+- Tried it? [Say how it went](https://github.com/NicholasSparks01/GhidraKB/issues/new?template=feedback.yml),
+  also if it all worked. It takes about three minutes.
 - For a vulnerability, see [SECURITY.md](SECURITY.md).
 - To build it or change it, see [CONTRIBUTING.md](CONTRIBUTING.md). What's planned is in
   the [roadmap](ROADMAP.md).

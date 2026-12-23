@@ -1,0 +1,76 @@
+name: How was it?
+description: You tried GhidraKB. About three minutes; short answers are fine
+title: "Feedback: "
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying it. **What you write here is public**, so leave out anything
+        confidential about the programs you work on, and check screenshots for names.
+        Only the questions marked with * need an answer.
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Choose About GhidraKB in the panel's menu, then Copy Details. Before 0.15, hover the version at the bottom right.
+      placeholder: GhidraKB v0.15.0, Ghidra 12.1.3, Java 21, Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: trouble
+    attributes:
+      label: Did anything go wrong?
+      description: Lost or changed notes matter most, even if you're not sure what happened.
+      options:
+        - "No"
+        - Notes were lost or changed
+        - Something crashed or showed an error
+        - Something else didn't work
+        - I couldn't get it installed
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: If so, what happened?
+      description: What you did just before, and what you saw.
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: What did you try?
+      options:
+        - label: Wrote pages about a program I'm really working on
+        - label: Links to functions, types or addresses
+        - label: Live embeds (decompiled code or structures in a page)
+        - label: Dashboard, Knowledge Graph or Subsystem Map
+        - label: Page history
+        - label: A synced folder of markdown files
+        - label: A shared project on a Ghidra Server, with someone else
+        - label: An AI agent reading pages
+        - label: An AI agent proposing changes
+        - label: Updated from an earlier GhidraKB
+  - type: textarea
+    id: confusing
+    attributes:
+      label: What was confusing, or got in your way?
+      description: Where you had to guess, or gave up. Small things count.
+  - type: textarea
+    id: useful
+    attributes:
+      label: What was useful?
+  - type: dropdown
+    id: keep
+    attributes:
+      label: Will you keep using it?
+      options:
+        - "Yes"
+        - Maybe
+        - "No"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why, or why not?
+      description: If one thing would change your answer, what is it?
