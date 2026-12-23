@@ -20,8 +20,8 @@ body:
     id: version
     attributes:
       label: GhidraKB and Ghidra versions
-      description: Hover the version at the bottom right of the panel.
-      placeholder: GhidraKB v0.13.0 on Ghidra 12.1.3
+      description: Choose About GhidraKB in the panel's menu, then Copy Details. Before 0.15, hover the version at the bottom right.
+      placeholder: GhidraKB v0.15.0, Ghidra 12.1.3, Java 21, Windows 11
     validations:
       required: true
   - type: input
