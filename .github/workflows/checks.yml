@@ -215,7 +215,7 @@ jobs:
 
       - name: Interface tests in a real CodeBrowser
         run: |
-          ./gradlew uiTest -PuiTests=PanelUiTest "-PkbJar=${RUNNER_TEMP//\\//}/built/GhidraKB/lib/GhidraKB.jar" --console=plain
+          ./gradlew uiTest -PuiTests=PanelUiTest,ProposalsUiTest "-PkbJar=${RUNNER_TEMP//\\//}/built/GhidraKB/lib/GhidraKB.jar" --console=plain
 
       - name: Upload reports
         if: failure()

@@ -50,6 +50,9 @@ import ghidra.program.model.listing.Program;
 import ghidra.program.model.symbol.SourceType;
 import kb.api.KnowledgeBase;
 import kb.api.Page;
+import kb.proposals.Proposal;
+import kb.proposals.Proposals;
+import kb.subsystem.MemberTargets;
 
 /**
  * Not a test: draws the README's pictures into docs/images, from a small made-up
@@ -120,7 +123,32 @@ public class Screenshots {
         ghidra.run("Knowledge Graph");
         Thread.sleep(3500);
         save(graphs, "graph");
+        proposals(program, main.id());
         ghidra.discard(program);
+    }
+
+    private void proposals(Program program, String header) throws Exception {
+        Proposals proposals = new Proposals(program);
+        proposals.add(Proposal.edit("claude-code", "crc32_update is called with 0x1D0F, and before that with the "
+                + "version field", List.of("[[function:verify_header]]", "[[datatype:/FwHeader]]"), header,
+                "Firmware header", List.of(new Proposal.Edit("and checks the image after it.",
+                        "and checks the version field and the image after it.")), "", List.of("crc"), List.of(), ""));
+        proposals.add(Proposal.page("claude-code", "Nothing describes how errors are reported",
+                List.of("[[function:log_error]]"), "Error messages", null, "[[function:log_error]] sends them over the "
+                        + "[[page:UART]].\n", List.of(), "needs-review"));
+        proposals.add(Proposal.subsystem("codex", "Both only write to the UART", List.of(), null, "Serial", "",
+                List.of(MemberTargets.of(program.getFunctionManager().getFunctionAt(
+                        program.getAddressFactory().getAddress("401200"))))));
+        ghidra.run("Agent Proposals");
+        Component panel = ghidra.window("Agent Proposals").getComponent();
+        GhidraSession.until("it's open", panel::isShowing);
+        GhidraSession.ui(() -> {
+            Window window = SwingUtilities.getWindowAncestor(panel);
+            window.setSize(860, 460);
+            window.validate();
+        });
+        Thread.sleep(1500);
+        save(panel, "proposals");
     }
 
     private static void theme(GTheme theme) throws Exception {

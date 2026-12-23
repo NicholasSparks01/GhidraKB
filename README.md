@@ -22,7 +22,7 @@ normal checkin/checkout flow -- no separate database to keep in sync.
 - **The big picture**: a graph of what's connected, and a map of subsystems.
 - **Your notes, your files**: history for every page, sync with a folder of
   markdown, reports, and an API for scripts.
-- **AI agents can read it**, if you let them.
+- **AI agents can read it and propose changes**, if you let them. You decide on each.
 
 | Subsystem map | Knowledge graph |
 |---|---|
@@ -542,9 +542,9 @@ change in any release.
 
 ## AI agents
 
-*New in 0.13.* An AI agent such as Claude Code can use the Knowledge Base as its memory of a
-binary: look up what's known before it analyzes something, over
-[MCP](https://modelcontextprotocol.io). It goes well beside an MCP server that
+*New in 0.13; proposals in 0.14.* An AI agent such as Claude Code can use the Knowledge
+Base as its memory of a binary, over [MCP](https://modelcontextprotocol.io): look up
+what's known before it analyzes something, and propose what it found. It goes well beside an MCP server that
 gives agents Ghidra's decompiler; this one has your notes.
 
 It's off until you turn it on. In the panel's menu, open **AI Agent Access**, tick
@@ -567,10 +567,36 @@ What to know before turning it on:
 - **What an agent reads is sent to the AI service it uses.** It can read the pages
   of every program open in a CodeBrowser, so leave this off while one is open whose
   notes have to stay with you.
-- **It only reads.** Nothing an agent does changes a page.
+- **Nothing an agent does changes a page.** It can only propose changes, and only if you
+  allow that as well.
 - **Only from this computer, and only with the token.** **New Token** shuts out
   everyone who has the old one. Keep it out of files you share.
 - **Asked lately** in the same window lists what agents asked.
+
+### Proposals
+
+Tick **Let them propose changes** as well, and agents can suggest new pages, edits, tags,
+statuses and subsystem members. Each one waits until you accept, edit or reject it.
+
+![The Agent Proposals window: an edit of a page with the reason, where to look, and the lines that change, above Accept, Edit and Reject](docs/images/proposals.png)
+
+| Tool | What the agent does |
+|---|---|
+| `kb_propose_page` | Suggests a new page |
+| `kb_propose_edit` | Suggests changes to a page's text, tags or status |
+| `kb_propose_subsystem` | Suggests a subsystem, or members for one |
+| `kb_proposals` | Sees what came of its proposals, and why |
+| `kb_withdraw` | Takes one back |
+
+- The status bar says **3 to review**. Click it to decide.
+- You see the exact text that would change, why, and where to look. What you accept is what
+  you saw: if the page has changed since, you're shown that first.
+- Accepting is one undo step, signed with both names (`ann via claude-code`), and has its
+  own version in the page's history.
+- Proposals stay on your computer. Your team sees what you've accepted, once you check it in.
+- A shared program has to be checked out.
+
+### Good to know
 
 There's one server for all of Ghidra's windows. If two Ghidras run at once, the
 second can't have the same port: only the first is read. From 1.0 on, the tools and
@@ -585,7 +611,9 @@ Thin Ghidra glue over plain controllers/services:
 - `PageService` / `SyncService` -- business logic
 - `kb.api` -- what scripts can use
 - `kb.mcp` -- what AI agents can: the protocol (`McpProtocol`), the server
-  (`McpServer`), the tools (`KbTools`), and turning it on (`AgentAccess`)
+  (`McpServer`), the tools (`KbTools`, `ProposeTools`), and turning it on (`AgentAccess`)
+- `kb.proposals` -- what agents proposed: keeping it (`Proposals`) and what accepting it
+  would do (`Outcome`); `ProposalsProvider` is the window to decide in
 - `kb.storage` -- persistence (`KbPageStore`, `KbPageCodec`, `PageHistory`)
 - `kb.sync` -- markdown-folder sync
 - `kb.mentions` -- the "Mentioned here" reverse index (`MentionIndex`, and

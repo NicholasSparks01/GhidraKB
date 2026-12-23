@@ -16,7 +16,10 @@
 package kb;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import java.awt.Window;
 import java.io.File;
@@ -35,6 +38,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 import ghidra.util.task.TaskMonitor;
+import kb.proposals.Proposal;
+import kb.proposals.Proposals;
 import kb.storage.CurrentUser;
 import kb.subsystem.Subsystem;
 import kb.subsystem.SubsystemService;
@@ -148,6 +153,39 @@ public class MergeUiTest {
                     pages.history(SharedProject.page(pages, "Boot").getId()).stream()
                             .map(v -> v.page().getMarkdownBody()).sorted().toList());
         });
+    }
+
+    /** What agents proposed stays with this user, whatever becomes of the
+     *  checkout, and never reaches the others. */
+    @Test
+    public void proposalsOutliveTheCheckout() throws Exception {
+        start("proposals.bin");
+        alice.open(program -> new Proposals(program).add(Proposal.page("claude-code", "", List.of(), "CRC", null,
+                "Text", List.of(), "")));
+        waiting(1);
+        alice.change(program -> new PageService(program).createPage("More", null, "alice", ""));
+        waiting(1);
+        alice.checkIn("More");
+        alice.read(program -> {
+            Proposals proposals = new Proposals(program);
+            assertNotNull("not checked out", proposals.closed());
+            assertThrows(Proposals.Refused.class, () -> proposals.add(Proposal.page("claude-code", "", List.of(),
+                    "Another", null, "Text", List.of(), "")));
+            for (String options : program.getOptionsNames()) {
+                assertFalse("in the program", program.getOptions(options).getOptionNames().stream()
+                        .anyMatch(n -> n.startsWith("kb.proposal")));
+            }
+        });
+        assertTrue(alice.file().checkout(false, TaskMonitor.DUMMY));
+        waiting(1);
+        alice.file().undoCheckout(false);
+        assertTrue(alice.file().checkout(false, TaskMonitor.DUMMY));
+        waiting(1);
+        alice.file().undoCheckout(false);
+    }
+
+    private static void waiting(int count) throws Exception {
+        alice.open(program -> assertEquals(count, new Proposals(program).waiting().size()));
     }
 
     /** The choice for this user's own version, in the merge window. */

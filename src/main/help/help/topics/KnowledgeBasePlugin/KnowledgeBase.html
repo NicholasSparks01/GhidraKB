@@ -245,21 +245,52 @@
     <H2><A name="AI_Agents"></A>AI Agents</H2>
 
     <P>An AI agent on this computer, such as Claude Code, can read the Knowledge Base over MCP, to
-    build on what's known. It's off until you turn it on: <B>AI Agent Access</B> in the panel's menu.
+    build on what's known, and <A href="#Agent_Proposals">propose changes</A> to it. It's off until you turn it on: <B>AI Agent Access</B> in the panel's menu.
     Tick the box, choose your agent, press <B>Copy</B>, and do what it says there.</P>
 
     <UL>
       <LI><B>What an agent reads is sent to the AI service it uses.</B> It can read the pages and
       subsystems of every program open in a CodeBrowser, and the names of the functions and types
       around them. Leave this off while one is open whose notes have to stay with you.</LI>
-      <LI>It can't change anything.</LI>
+      <LI>It can't change anything. With <B>Let them propose changes</B> ticked too, it can suggest
+      changes, for you to decide on. An agent that's connected already may have to connect
+      again.</LI>
       <LI>Only programs on this computer that have the token get in. <B>New Token&hellip;</B> shuts
       out those that have the old one.</LI>
-      <LI>While it's on, the status bar says <B>Agents can read</B>; click that to open the window
+      <LI>While it's on, the status bar says <B>Agents can read</B> or <B>Agents can propose</B>; click that to open the window
       again. <B>Asked lately</B> lists what agents asked.</LI>
       <LI><B>Agents can't connect</B> means the port is taken, perhaps by another Ghidra. Close that,
       or enter another port and press <B>Apply</B>; agents then need the new address.</LI>
     </UL>
+
+    <H2><A name="Agent_Proposals"></A>Agent Proposals</H2>
+
+    <P>Agents that <A href="#AI_Agents">may propose changes</A> can suggest new pages, edits, tags,
+    statuses, and functions and data types for subsystems. Each waits until you decide. The status
+    bar says how many there are, such as <B>3 to review</B>; click that, or choose <B>Agent
+    Proposals</B> in the panel's menu.</P>
+
+    <UL>
+      <LI><B>Changes</B> shows the text itself, with everything that's in it; characters that can't
+      be seen are spelled out, such as [U+200B]. <B>Preview</B> shows the page as it would look.</LI>
+      <LI><B>Look at</B> lists the places the agent says to check. Click one to go there. That they
+      exist doesn't mean the agent is right about them.</LI>
+      <LI><B>Accept</B> makes the change, as one step that Edit &gt; Undo takes back. The page's
+      <A href="#Page_History">history</A> gets a version of its own for it, signed with your name and
+      the agent's. The agent's name is what it calls itself.</LI>
+      <LI><B>Edit&hellip;</B> lets you change the text first.</LI>
+      <LI><B>Reject&hellip;</B> turns down everything that's selected. The agent can read the reason
+      you give.</LI>
+      <LI>If a page has changed since, the new comparison is shown before anything is accepted. If a
+      proposal doesn't fit any more, it says why.</LI>
+      <LI><B>Decided</B> keeps the last 100. <B>Put Back</B> lets you decide again; it doesn't undo
+      a change that was accepted.</LI>
+    </UL>
+
+    <P>Proposals are kept on this computer, not in the program: nobody else sees them, and they're
+    still there if you close the program without saving. A program that's open read-only takes none.
+    A shared program has to be checked out first; until then, earlier proposals aren't shown
+    either.</P>
 
     <H2><A name="Discovery"></A>Knowledge Discovery</H2>
 

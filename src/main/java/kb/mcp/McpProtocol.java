@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
@@ -64,8 +65,15 @@ public final class McpProtocol {
         JsonObject definition();
 
         /** @return the result: {@code content}, and {@code isError} if it
-         *         didn't work out */
-        JsonObject call(JsonObject arguments);
+         *         didn't work out
+         *  @param client what the agent calls itself */
+        JsonObject call(JsonObject arguments, String client);
+
+        /** Whether it's listed. One that isn't can still be called, by
+         *  whoever has an earlier list: it says why it's gone. */
+        default boolean isOffered() {
+            return true;
+        }
     }
 
     /** Told of each call, on the thread that ran it. */
@@ -96,14 +104,14 @@ public final class McpProtocol {
     }
 
     private final String version;
-    private final String instructions;
+    private final Supplier<String> instructions;
     private final List<Tool> tools;
     private final Listener listener;
     private final Gson gson = new Gson();
 
     /** @param version GhidraKB's
      *  @param instructions for the agent: what this is for */
-    public McpProtocol(String version, String instructions, List<Tool> tools, Listener listener) {
+    public McpProtocol(String version, Supplier<String> instructions, List<Tool> tools, Listener listener) {
         this.version = version;
         this.instructions = instructions;
         this.tools = List.copyOf(tools);
@@ -217,7 +225,7 @@ public final class McpProtocol {
                 VERSIONS.forEach(versions::add);
                 r.add("supportedVersions", versions);
                 r.add("capabilities", capabilities());
-                r.addProperty("instructions", instructions);
+                r.addProperty("instructions", instructions.get());
                 yield r;
             }
             case "tools/list" -> {
@@ -289,7 +297,7 @@ public final class McpProtocol {
                 r.addProperty("protocolVersion", EARLIER.contains(asked) ? asked : EARLIER.get(0));
                 r.add("capabilities", capabilities());
                 r.add("serverInfo", serverInfo());
-                r.addProperty("instructions", instructions);
+                r.addProperty("instructions", instructions.get());
                 return r;
             }
             case "ping" -> {
@@ -325,7 +333,7 @@ public final class McpProtocol {
 
     private JsonArray list() {
         JsonArray list = new JsonArray();
-        tools.forEach(t -> list.add(t.definition()));
+        tools.stream().filter(Tool::isOffered).forEach(t -> list.add(t.definition()));
         return list;
     }
 
@@ -337,7 +345,7 @@ public final class McpProtocol {
             throw new Refused(200, INVALID_PARAMS, "arguments has to be an object");
         }
         JsonObject given = arguments instanceof JsonObject a ? a : new JsonObject();
-        JsonObject result = tool.call(given);
+        JsonObject result = tool.call(given, client);
         if (listener != null) {
             listener.called(client, name, given,
                     !(result.get("isError") instanceof JsonPrimitive p) || !p.getAsBoolean());
@@ -351,7 +359,7 @@ public final class McpProtocol {
             String agent = header.apply("User-Agent");
             name = agent == null || agent.isBlank() ? "An agent" : agent.trim().split("[/\\s]")[0];
         }
-        String line = name.replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
+        String line = name.replaceAll("[\\p{Cc}\\p{Cf}\\s]+", " ").trim();
         return line.length() > 40 ? line.substring(0, 40) : line;
     }
 

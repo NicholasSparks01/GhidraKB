@@ -56,7 +56,7 @@ public class AgentAccessTest {
     private final HttpClient http = HttpClient.newHttpClient();
 
     private static McpServer server() throws IOException {
-        return McpServer.start(0, TOKEN, new McpProtocol("v9", "", List.of(), null));
+        return McpServer.start(0, TOKEN, new McpProtocol("v9", () -> "", List.of(), null));
     }
 
     private HttpRequest.Builder ping(String url, String token) {
@@ -202,6 +202,37 @@ public class AgentAccessTest {
         assertThrows(ConnectException.class, () -> status(ping(again.url(), again.token())));
         assertFalse(new AgentAccess(file).isEnabled());
         again.close(b);
+    }
+
+    /** Whoever allowed reading, before there were proposals, hasn't allowed
+     *  those. */
+    @Test
+    public void proposingIsAskedForSeparately() throws Exception {
+        Path file = folder.getRoot().toPath().resolve("agents.properties");
+        Files.writeString(file, "enabled=true\nport=" + freePort() + "\ntoken=" + TOKEN + "\n");
+        AgentAccess access = new AgentAccess(file);
+        AgentAccess.Browser browser = access.open();
+        try {
+            assertTrue(access.isRunning());
+            assertFalse(access.isProposing());
+            assertFalse(tools(access).contains("kb_propose_page"));
+            access.setProposing(true);
+            assertTrue(tools(access).contains("kb_propose_page"));
+            assertTrue(new AgentAccess(file).isProposing());
+            access.set(false, access.port());
+            assertFalse("neither without the other", access.isProposing());
+            access.set(true, access.port());
+            access.setProposing(false);
+            assertFalse(tools(access).contains("kb_propose_page"));
+            assertFalse(new AgentAccess(file).isProposing());
+        } finally {
+            access.close(browser);
+        }
+    }
+
+    private String tools(AgentAccess access) throws Exception {
+        return http.send(ping(access.url(), TOKEN).POST(HttpRequest.BodyPublishers.ofString(
+                PING.replace("ping", "tools/list"))).build(), HttpResponse.BodyHandlers.ofString()).body();
     }
 
     @Test

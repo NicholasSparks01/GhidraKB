@@ -26,8 +26,9 @@ import java.awt.Dimension;
 import java.util.List;
 
 /**
- * Shows what differs between two texts, line by line. Used for sync conflicts
- * and for a page's history.
+ * Shows what differs between two texts, line by line. Used for sync conflicts,
+ * a page's history and what agents propose. Characters that can't be seen are
+ * spelled out, so that nothing gets by unnoticed.
  */
 final class DiffView {
 
@@ -39,12 +40,6 @@ final class DiffView {
 
     DiffView(int width, int height) {
         view.setEditable(false);
-        HTMLEditorKit kit = new HTMLEditorKit();
-        StyleSheet sheet = new StyleSheet();
-        sheet.addRule(css());
-        kit.setStyleSheet(sheet);
-        view.setEditorKit(kit);
-        view.setBackground(KbTheme.background());
         scroll.setPreferredSize(new Dimension(width, height));
         scroll.setBorder(BorderFactory.createLineBorder(KbTheme.border()));
     }
@@ -54,6 +49,13 @@ final class DiffView {
     }
 
     void show(String html) {
+        // Anew each time: the theme can have changed.
+        HTMLEditorKit kit = new HTMLEditorKit();
+        StyleSheet sheet = new StyleSheet();
+        sheet.addRule(css());
+        kit.setStyleSheet(sheet);
+        view.setEditorKit(kit);
+        view.setBackground(KbTheme.background());
         view.setText("<html><body>" + html + "</body></html>");
         view.setCaretPosition(0);
     }
@@ -66,8 +68,8 @@ final class DiffView {
 
     /** "Title: old -> new", or nothing if they're the same. */
     static String field(String name, String before, String after) {
-        return before.equals(after) ? "" : "<div class='meta'>" + esc(name) + ": <span class='del'>" + esc(before)
-                + "</span> &rarr; <span class='add'>" + esc(after) + "</span></div>";
+        return before.equals(after) ? "" : "<div class='meta'>" + esc(name) + ": <span class='del'>"
+                + esc(visible(before)) + "</span> &rarr; <span class='add'>" + esc(visible(after)) + "</span></div>";
     }
 
     /** @param fold leave out unchanged lines far from any change */
@@ -83,7 +85,7 @@ final class DiffView {
                 }
             }
         }
-        StringBuilder h = new StringBuilder("<pre>");
+        StringBuilder h = new StringBuilder("<div class='text'>");
         for (int i = 0; i < shown.length; i++) {
             if (fold && any && !shown[i]) {
                 int from = i;
@@ -92,19 +94,19 @@ final class DiffView {
                 }
                 int count = i - from + 1;
                 if (count > 1) {
-                    h.append("<span class='fold'>&nbsp; \u22ef ").append(count).append(" unchanged lines</span>\n");
+                    h.append("<div class='fold'>&nbsp; \u2026 ").append(count).append(" unchanged lines</div>");
                     continue;
                 }
             }
             LineDiff.Line line = lines.get(i);
-            String text = line.text().isEmpty() ? " " : esc(line.text());
+            String text = spaced(esc(visible(line.text())));
             switch (line.kind()) {
-                case REMOVED -> h.append("<span class='del'>\u2212 ").append(text).append("</span>\n");
-                case ADDED -> h.append("<span class='add'>+ ").append(text).append("</span>\n");
-                default -> h.append("<span class='same'>&nbsp; ").append(text).append("</span>\n");
+                case REMOVED -> h.append("<div class='del'>\u2212 ").append(text).append("</div>");
+                case ADDED -> h.append("<div class='add'>+ ").append(text).append("</div>");
+                default -> h.append("<div class='same'>&nbsp; ").append(text).append("</div>");
             }
         }
-        h.append("</pre>");
+        h.append("</div>");
         return any ? h.toString() : h + "<div class='meta'>The text is the same in both.</div>";
     }
 
@@ -115,7 +117,7 @@ final class DiffView {
         float add = 135f;
         return "body { font-family: '" + ui.getFamily() + "'; font-size: " + ui.getSize() + "pt; color: "
                 + KbTheme.hex(KbTheme.foreground()) + "; margin: 6px; }\n"
-                + "pre { font-family: '" + mono.getFamily() + "'; font-size: " + mono.getSize() + "pt; margin: 0; }\n"
+                + ".text { font-family: '" + mono.getFamily() + "'; font-size: " + mono.getSize() + "pt; margin: 0; }\n"
                 + ".legend { color: " + KbTheme.hex(KbTheme.muted()) + "; margin-bottom: 6px; }\n"
                 + ".meta { margin-bottom: 4px; }\n"
                 + ".same, .fold { color: " + KbTheme.hex(KbTheme.muted()) + "; }\n"
@@ -123,6 +125,35 @@ final class DiffView {
                 + KbTheme.hex(KbTheme.hueStrong(del)) + "; }\n"
                 + ".add { background-color: " + KbTheme.hex(KbTheme.hueBackground(add)) + "; color: "
                 + KbTheme.hex(KbTheme.hueStrong(add)) + "; }\n";
+    }
+
+    /** Spaces as they are: HTML would run them together. */
+    private static String spaced(String s) {
+        String t = s.replace("\t", "    ").replace("  ", "&nbsp; ");
+        return t.startsWith(" ") ? "&nbsp;" + t.substring(1) : t;
+    }
+
+    /** With what can't be seen spelled out: control characters, zero-width
+     *  ones, and those that change the direction of the text. */
+    static String visible(String s) {
+        if (s == null || s.chars().allMatch(c -> c >= ' ' && c < 127 || c == '\n' || c == '\t')) {
+            return s;
+        }
+        StringBuilder b = new StringBuilder();
+        s.codePoints().forEach(c -> {
+            boolean hidden = switch (Character.getType(c)) {
+                case Character.CONTROL -> c != '\n' && c != '\t';
+                case Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.SURROGATE,
+                        Character.PRIVATE_USE, Character.UNASSIGNED -> true;
+                default -> false;
+            };
+            if (hidden) {
+                b.append(String.format("[U+%04X]", c));
+            } else {
+                b.appendCodePoint(c);
+            }
+        });
+        return b.toString();
     }
 
     static String esc(String s) {

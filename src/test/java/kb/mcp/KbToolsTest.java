@@ -44,7 +44,7 @@ public class KbToolsTest {
         t = new TestProgram();
         kb = KnowledgeBase.of(t.program).signedAs("ann");
         open = new OpenPrograms(List.of(t.program), t.program);
-        tools = KbTools.of(() -> open);
+        tools = KbTools.of(() -> open, () -> false);
     }
 
     @After
@@ -61,7 +61,7 @@ public class KbToolsTest {
                 given.addProperty(arguments[i], arguments[i + 1]);
             }
         }
-        return tools.stream().filter(x -> x.name().equals(tool)).findFirst().orElseThrow().call(given);
+        return tools.stream().filter(x -> x.name().equals(tool)).findFirst().orElseThrow().call(given, "tester");
     }
 
     private static String text(JsonObject result) {

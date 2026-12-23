@@ -42,6 +42,10 @@ grep -q kb_read_page "$work/tools.txt" || { cat "$work/tools.txt"; failed=1; }
 inspector --header "Authorization: Bearer $token" --method tools/call --tool-name kb_read_page \
   --tool-arg "page=Firmware header" > "$work/page.txt" || failed=1
 grep -q "CRC-32 with the seed 0x1D0F" "$work/page.txt" || { cat "$work/page.txt"; failed=1; }
+inspector --header "Authorization: Bearer $token" --method tools/call --tool-name kb_propose_page \
+  --tool-arg "title=Clock" "text=[[function:main]] sets it up." "reason=It isn't written down" \
+  > "$work/proposed.txt" || failed=1
+grep -q "Nothing has changed yet" "$work/proposed.txt" || { cat "$work/proposed.txt"; failed=1; }
 if inspector --header "Authorization: Bearer wrong" --method tools/list > "$work/wrong.txt" 2>&1; then
   echo "It let someone in without the token"
   failed=1

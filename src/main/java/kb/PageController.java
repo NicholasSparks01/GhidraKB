@@ -74,6 +74,7 @@ import javax.swing.SwingWorker;
 import kb.model.PageTemplates;
 import kb.model.UserTemplates;
 import kb.ui.NewPageDialog;
+import kb.ui.ProposalPanel;
 import ghidra.program.model.listing.Function;
 import java.time.LocalDate;
 
@@ -98,7 +99,7 @@ import java.util.Map;
  */
 public class PageController implements TreeController.SelectionListener, KbPageTransferHandler.Callback,
         EditorController.Listener, MarkdownSyncEngine.ConflictResolver, TreeController.ContextMenuListener,
-        MentionsPanel.Listener, kb.ui.DiscoveryPanel.Listener, GraphHost {
+        MentionsPanel.Listener, kb.ui.DiscoveryPanel.Listener, GraphHost, ProposalPanel.Host {
 
     /** How long to wait after the last keystroke before autosaving the body
      *  to the Program -- long enough to not fire mid-word on every
@@ -124,6 +125,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     private StatusBar statusBar;
     private KbOptions options;
     private GraphProvider graphs;
+    private ProposalsProvider proposals;
     /** Brings the Knowledge Base panel to the front. */
     private Runnable showPanel = () -> {
     };
@@ -227,6 +229,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
             templatePages = List.of();
             if (graphs != null) {
                 graphs.programChanged();
+            }
+            if (proposals != null) {
+                proposals.programChanged();
             }
         }
         refresh();
@@ -430,6 +435,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         treeController.clear();
         statusBar.setNoProgram();
         editorController.showEmptyState(NO_PROGRAM);
+        if (proposals != null) {
+            proposals.programChanged();
+        }
     }
 
     /** Reloads pages from the program and refreshes the tree (starting a
@@ -465,6 +473,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         mentionsController.pagesChanged(allPages);
         if (graphs != null) {
             graphs.pagesChanged();
+        }
+        if (proposals != null) {
+            proposals.pagesChanged();
         }
         statusBar.setPageCount(allPages.size());
         statusBar.setNewerPages(new PageService(program).countNewer());
@@ -1233,6 +1244,20 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     void setGraphs(GraphProvider graphs, Runnable showPanel) {
         this.graphs = graphs;
         this.showPanel = showPanel;
+    }
+
+    void setProposals(ProposalsProvider proposals) {
+        this.proposals = proposals;
+    }
+
+    @Override
+    public boolean isEditing(String pageId) {
+        return pageId.equals(editorController.getEditingPageId());
+    }
+
+    @Override
+    public String reviewer() {
+        return CurrentUser.get();
     }
 
     /** Opens the Knowledge Graph, at the selected page if there is one. */

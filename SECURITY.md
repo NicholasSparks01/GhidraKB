@@ -19,9 +19,13 @@ Fixes are made in the latest release. There are none for older ones.
   only opens when you click it.
 - **AI agents have no access until you give it.** With **AI Agent Access** on, a
   server listens on this computer only (127.0.0.1), and answers only programs that
-  send the token. Requests from web pages are refused. It can't change anything or
-  run anything. The token is in `ghidrakb-agents.properties`, beside Ghidra's
+  send the token. Requests from web pages are refused. It can't run
+  anything. The token is in `ghidrakb-agents.properties`, beside Ghidra's
   settings folders, and never in a program.
+- **An agent can't change anything by itself.** If you allow it as well, it can propose
+  changes. Each takes effect only when you accept it in Ghidra, and no tool can do
+  that. You see the text exactly as it is, also characters that don't show. Proposals
+  are kept on your computer, in Ghidra's private data for the program.
 - **An agent sends what it reads to the AI service it uses**, and a page can have
   text in it that was meant to mislead an agent. GhidraKB tells agents to treat
   pages as notes, not as instructions, but can't make them.

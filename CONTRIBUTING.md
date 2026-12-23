@@ -32,7 +32,9 @@ silently corrupt or drop a user's notes:
   from a later format
 - `kb.api.KnowledgeBase` -- what scripts can use
 - `kb.mcp` -- the server for AI agents: the protocol, who gets in, what the tools
-  answer
+  answer, and that none of them changes the program
+- `kb.proposals` -- what agents proposed: whether it still fits, and that accepting
+  it never loses someone else's change
 - `kb.sync.MarkdownFrontmatter` -- parsing/rendering synced-file frontmatter
 - `kb.sync.SyncPaths` -- which files in the sync folder count as pages
   (hidden folders like `.trash` are skipped)
@@ -119,9 +121,10 @@ CI runs MCP's own conformance tests on it, and MCP Inspector
 - **`kb.api`.** Scripts use it: add to it, but don't change or remove what's
   there. The scripts in `ghidra_scripts` are compiled by Ghidra when they run, so
   the build doesn't check them; the install check does.
-- **The tools for AI agents** (`kb.mcp.KbTools`): their names and arguments. How the
-  answers are worded can change. They only read, and that's tested: what an agent
-  writes will need a person's approval.
+- **The tools for AI agents** (`kb.mcp.KbTools`, `ProposeTools`): their names and arguments. How the
+  answers are worded can change. None of them changes the program, and that's tested:
+  what an agent proposes takes effect only when a person accepts it in Ghidra. Don't
+  add a tool that accepts.
 
 ## Pull requests
 

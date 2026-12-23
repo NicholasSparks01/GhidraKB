@@ -71,8 +71,13 @@ public class PageService {
         KbPage page = new KbPage(title, parentId, author);
         page.setMarkdownBody(markdownBody);
         page.setTags(tags);
-        change("Create Knowledge Base page", store -> store.save(page));
+        addPage(page);
         return page;
+    }
+
+    /** Adds a page that's been filled in already. */
+    public void addPage(KbPage page) {
+        change("Create Knowledge Base page", store -> store.save(page));
     }
 
     /** Creates the templates folder if this program has none yet. */
@@ -206,10 +211,16 @@ public class PageService {
     /** Gives a page back the text and tags it had. Its name and place stay as
      *  they are, and what it had until now is in its history. */
     public void restore(KbPage page, Version version, String author) {
-        page.setMarkdownBody(version.page().getMarkdownBody());
-        page.setTags(version.page().getTags());
+        setTextAndTags(page, version.page().getMarkdownBody(), version.page().getTags(), author,
+                "Restore Knowledge Base page");
+    }
+
+    /** Both in one step, and as a version of its own in the page's history. */
+    public void setTextAndTags(KbPage page, String markdown, List<String> tags, String author, String what) {
+        page.setMarkdownBody(markdown);
+        page.setTags(List.copyOf(tags));
         page.touch(author);
-        change("Restore Knowledge Base page", store -> store.save(page, PageHistory.newSession()));
+        change(what, store -> store.save(page, PageHistory.newSession()));
     }
 
     /** Takes back what an editing session changed in the text, as if it had

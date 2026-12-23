@@ -124,7 +124,8 @@ public class PanelUiTest {
     public void everyActionIsThere() {
         for (String name : List.of("Dashboard", "Knowledge Graph", "Subsystem Map", "New Page", "New Sub-Page",
                 "Edit Page", "Discard Edits", "Page History", "Rename Page", "Delete Page", "Sync Folder", "Refresh", "Show Templates",
-                "Save as Template", "Export Report", "AI Agent Access", "Bold", "Italic", "Insert Reference")) {
+                "Save as Template", "Export Report", "AI Agent Access",
+                "Agent Proposals", "Bold", "Italic", "Insert Reference")) {
             assertNotNull(name, ghidra.action(name));
         }
     }
@@ -305,10 +306,28 @@ public class PanelUiTest {
             GhidraSession.until("what's autosaved is there too", () -> ask(http, access, "kb_read_page",
                     "{\"page\":\"Net\"}").contains("More to come."));
             assertEquals("kb_read_page", access.requests().get(0).tool());
+
+            String proposal = "{\"title\":\"Crypto\",\"text\":\"AES\",\"reason\":\"It's missing\"}";
+            assertTrue(ask(http, access, "kb_propose_page", proposal).contains("turned proposing off"));
+            ghidra.dialog("AI Agent Access", "AI Agent Access", d -> {
+                JCheckBox may = GhidraSession.find(d, JCheckBox.class, c -> "agents.propose".equals(c.getName()));
+                assertFalse("not unless it's asked for", may.isSelected());
+                may.doClick();
+                assertTrue(access.isProposing() && may.isSelected());
+                GhidraSession.press(d, "Close");
+            });
+            GhidraSession.until("the panel says so", () -> agentsNote().getText().equals("Agents can propose"));
+            // While the page above is still being written
+            assertTrue(ask(http, access, "kb_propose_page", proposal).contains("Nothing has changed yet"));
+            javax.swing.JLabel count = (javax.swing.JLabel) GhidraSession.field(GhidraSession.field(ghidra.panel(),
+                    "statusBar"), "proposals");
+            GhidraSession.until("and that there's one", () -> count.isVisible());
+            assertNull("only proposed", page("Crypto"));
             ghidra.discard(program);
             GhidraSession.until("a closed program is out of reach", () -> ask(http, access, "kb_overview", "{}")
                     .contains("No program is open in Ghidra."));
         } finally {
+            access.setProposing(false);
             access.set(false, AgentAccess.USUAL_PORT);
         }
         GhidraSession.until("the note is gone", () -> !agentsNote().isVisible());

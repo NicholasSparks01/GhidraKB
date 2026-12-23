@@ -36,27 +36,24 @@ public class StatusBar extends JPanel {
     private final JLabel left = new JLabel(" ");
     private final JLabel right = new JLabel(" ");
     private final JLabel agents = new JLabel();
+    private final JLabel proposals = new JLabel();
     private final JLabel version = new JLabel(KbVersion.label());
     private String syncText = " ";
     private boolean syncing;
     private int pages;
     private int newer;
 
-    /** @param openAgents run when the note about agents is clicked */
-    public StatusBar(Runnable openAgents) {
+    /** @param openAgents run when the note about agents is clicked
+     *  @param openProposals run when the number of proposals is */
+    public StatusBar(Runnable openAgents, Runnable openProposals) {
         super(new BorderLayout(12, 0));
-        agents.setVisible(false);
-        agents.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
-        agents.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        agents.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                openAgents.run();
-            }
-        });
+        clickable(agents, openAgents);
+        clickable(proposals, openProposals);
+        proposals.setName("status.proposals");
         add(left, BorderLayout.WEST);
         JPanel end = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         end.setOpaque(false);
+        end.add(proposals);
         end.add(agents);
         end.add(right);
         version.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
@@ -66,6 +63,25 @@ public class StatusBar extends JPanel {
         end.add(version);
         add(end, BorderLayout.EAST);
         applyTheme();
+    }
+
+    private static void clickable(JLabel label, Runnable run) {
+        label.setVisible(false);
+        label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
+        label.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        label.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                run.run();
+            }
+        });
+    }
+
+    /** @param waiting how many proposals from agents there are to decide on */
+    public void setProposals(int waiting) {
+        proposals.setText(waiting + " to review");
+        proposals.setVisible(waiting > 0);
+        proposals.setToolTipText("AI agents have proposed changes to this Knowledge Base. Click to decide on them.");
     }
 
     public void setPageCount(int pages) {
@@ -92,8 +108,8 @@ public class StatusBar extends JPanel {
     public void setAgents(String text, String problem) {
         agents.setText(text);
         agents.setVisible(text != null);
-        agents.setToolTipText(problem != null ? problem : "AI agents on this computer that have the token can read "
-                + "the Knowledge Base of every open program. Click to see what they ask, or to turn it off.");
+        agents.setToolTipText(problem != null ? problem : "AI agents on this computer that have the token have "
+                + "access to the Knowledge Base of every open program. Click to see what they ask, or to turn it off.");
     }
 
     public void setNoProgram() {
@@ -147,6 +163,8 @@ public class StatusBar extends JPanel {
         version.setFont(small);
         agents.setFont(small);
         agents.setForeground(KbTheme.accent());
+        proposals.setFont(small.deriveFont(Font.BOLD));
+        proposals.setForeground(KbTheme.accent());
         left.setForeground(KbTheme.muted());
         right.setForeground(KbTheme.muted());
         version.setForeground(KbTheme.muted());
