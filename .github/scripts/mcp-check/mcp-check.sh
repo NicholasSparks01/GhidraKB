@@ -29,6 +29,7 @@ for version in 2026-07-28 2025-11-25; do
   echo "::group::Conformance, $version"
   "$here/node_modules/.bin/conformance" server --url http://127.0.0.1:8419/mcp --spec-version "$version" \
     --expected-failures "$here/expected-$version.yml" -o "$work/$version" || failed=1
+  node "$here/failed-checks.mjs" "$work/$version"
   echo "::endgroup::"
 done
 

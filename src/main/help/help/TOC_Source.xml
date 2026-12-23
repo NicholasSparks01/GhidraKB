@@ -13,6 +13,7 @@
 			<tocdef id="Knowledge Base Sync" text="Syncing with a Folder" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Sync" />
 			<tocdef id="Knowledge Base Export" text="Exporting a Report" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Export" />
 			<tocdef id="Knowledge Base Scripts" text="Scripts" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#Scripts" />
+			<tocdef id="Knowledge Base AI Agents" text="AI Agents" target="help/topics/KnowledgeBasePlugin/KnowledgeBase.html#AI_Agents" />
 		</tocdef>
 	</tocref>
 </tocroot>

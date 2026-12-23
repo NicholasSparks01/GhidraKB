@@ -40,6 +40,8 @@ tasks.named('buildExtension') {
     exclude '*.iml'
     exclude 'CONTRIBUTING.md'
     exclude 'ROADMAP.md'
+    exclude 'SECURITY.md'
+    exclude 'docs/**'
     exclude 'gradle.properties'
     exclude 'gradle/**'
 
@@ -75,6 +77,7 @@ test {
     useJUnit()
     testLogging {
         events "passed", "skipped", "failed"
+        exceptionFormat "full"
     }
 }
 

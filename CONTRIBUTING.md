@@ -31,6 +31,8 @@ silently corrupt or drop a user's notes:
 - `kb.storage.PageHistory` -- what makes a version, undo, restoring, and pages
   from a later format
 - `kb.api.KnowledgeBase` -- what scripts can use
+- `kb.mcp` -- the server for AI agents: the protocol, who gets in, what the tools
+  answer
 - `kb.sync.MarkdownFrontmatter` -- parsing/rendering synced-file frontmatter
 - `kb.sync.SyncPaths` -- which files in the sync folder count as pages
   (hidden folders like `.trash` are skipped)
@@ -88,6 +90,15 @@ settings:
 python3 .github/scripts/install-check/install-check.py dist/<zip> dev
 ```
 
+To try an AI agent, or another MCP client, on the server without Ghidra's windows:
+
+```
+./gradlew mcpTestServer -PmcpPort=8418 -PmcpToken=kb_for_testing_only
+```
+
+CI runs MCP's own conformance tests on it, and MCP Inspector
+(`.github/scripts/mcp-check/mcp-check.sh`, which downloads both).
+
 ## Coding conventions
 
 - Match the surrounding style: 4-space indent, and explain *why* in comments
@@ -105,6 +116,9 @@ python3 .github/scripts/install-check/install-check.py dist/<zip> dev
 - **`kb.api`.** Scripts use it: add to it, but don't change or remove what's
   there. The scripts in `ghidra_scripts` are compiled by Ghidra when they run, so
   the build doesn't check them; the install check does.
+- **The tools for AI agents** (`kb.mcp.KbTools`): their names and arguments. How the
+  answers are worded can change. They only read, and that's tested: what an agent
+  writes will need a person's approval.
 
 ## Pull requests
 
@@ -142,6 +156,8 @@ The panel shows the commit it was built from.
    own Ghidra. If something's wrong, fix it and make another candidate.
 2. From that candidate's tag, with *checklist* ticked: builds the same commit as
    `vX.Y.Z` and makes it the latest release.
+
+Before a candidate, add what's new to [CHANGELOG.md](CHANGELOG.md).
 
 The next version bumps the patch number, or the minor or major one if a commit
 since the last release has `#minor` or `#major` in its message; or enter one

@@ -1,0 +1,15 @@
+name: An idea
+description: Something GhidraKB could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The roadmap (ROADMAP.md) says what's planned already.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could GhidraKB help?
