@@ -12,7 +12,7 @@ full list of changes.
   **AI Agent Access**, also if agents could read already.
 - Comparisons of versions wrap long lines, and spell out characters that can't be seen.
 
-## 0.13
+## 0.13 (2026-12-23)
 
 - **AI agents can read the Knowledge Base**, over MCP: search and read pages, ask
   what's known about a function, address or data type, go through subsystems, and
