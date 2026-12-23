@@ -4,7 +4,7 @@ What each version brought. Every version is on the
 [releases page](https://github.com/NicholasSparks01/GhidraKB/releases), with its
 full list of changes.
 
-## 0.15
+## 0.15 (2026-12-23)
 
 - **GhidraKB has a face**: a burning book on the panel, and the dragon that guards it.
 - **A place to start**: for a program without pages, the panel offers to write about

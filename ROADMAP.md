@@ -26,7 +26,7 @@ gets another label; a new GhidraKB release is only needed if something broke.
 | **0.12** Stable base (released) | Storage version marker, page history, scripting API | Older sample programs open with nothing lost |
 | **0.13** MCP: read (released) | Server, setup screen, read tools | MCP's conformance tests pass, and it works in Claude Code and one other client |
 | **0.14** MCP: propose (released) | Proposals and the review inbox | Nothing an agent writes takes effect without approval |
-| **0.15** Ready for others | First-run guide, About window, project art, compatibility checks, guide | What 1.0 promises to keep is tested |
+| **0.15** Ready for others (released) | First-run guide, About window, project art, compatibility checks, guide | What 1.0 promises to keep is tested |
 | **1.0-rc** | No new features: docs, manual checks, outside testers | No known data-loss or crash bugs |
 | **1.0** | Publish | All of the above |
 
