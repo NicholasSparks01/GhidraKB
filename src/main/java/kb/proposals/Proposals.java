@@ -183,6 +183,7 @@ public final class Proposals {
                     || (text == null ? !now.fits() : !now.editable())) {
                 return now;
             }
+            boolean edited = text != null && !text.equals(now.after().getMarkdownBody());
             String author = reviewer + " via " + p.agent();
             if (p.kind() == Kind.SUBSYSTEM) {
                 SubsystemService subsystems = new SubsystemService(program);
@@ -204,7 +205,6 @@ public final class Proposals {
                     pages.setTextAndTags(page, body, now.after().getTags(), author, "Accept agent's proposal");
                 }
             }
-            boolean edited = text != null && !text.equals(now.after().getMarkdownBody());
             store(List.of(p.decided(edited ? State.EDITED : State.ACCEPTED, null)));
         }
         saved();

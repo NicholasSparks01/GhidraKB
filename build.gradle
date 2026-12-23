@@ -118,7 +118,7 @@ tasks.register('uiTest', JavaExec) {
     classpath = sourceSets.uiTest.runtimeClasspath +
             fileTree(dir: "${ghidraInstallDir}/Ghidra/Configurations", include: '**/*.jar')
     mainClass = 'kb.UiTests'
-    def tests = providers.gradleProperty('uiTests').getOrElse('PanelUiTest,MergeUiTest')
+    def tests = providers.gradleProperty('uiTests').getOrElse('PanelUiTest,ProposalsUiTest,MergeUiTest')
     args tests.split(',') as List
     // By name, so that two runs can go side by side.
     def settings = layout.buildDirectory.dir("uiTest-settings/${tests.replace(',', '-')}").get().asFile

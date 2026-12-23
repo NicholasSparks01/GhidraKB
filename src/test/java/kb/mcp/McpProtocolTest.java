@@ -39,14 +39,14 @@ public class McpProtocolTest {
             + "\"io.modelcontextprotocol/clientInfo\":{\"name\":\"tester\",\"version\":\"1\"}}";
 
     private final List<String> calls = new ArrayList<>();
-    private final McpProtocol protocol = new McpProtocol("v9", "Read this.", List.of(new ReadTool("echo", "Echo",
-            "Says it back", List.of(ReadTool.Parameter.needed("text", "What to say"),
-                    ReadTool.Parameter.number("times", "How often", 1, 3)), a -> {
+    private final McpProtocol protocol = new McpProtocol("v9", () -> "Read this.", List.of(new TextTool("echo", "Echo",
+            "Says it back", List.of(TextTool.Parameter.needed("text", "What to say"),
+                    TextTool.Parameter.number("times", "How often", 1, 3)), a -> {
                         if (a.text("text").equals("crash")) {
                             throw new IllegalStateException("on purpose");
                         }
                         if (a.text("text").equals("problem")) {
-                            throw new ReadTool.Problem("No such thing");
+                            throw new TextTool.Problem("No such thing");
                         }
                         return a.text("text").repeat(a.number("times", 1));
                     })), (client, tool, arguments, worked) -> calls.add(client + " " + tool + " " + arguments + " "

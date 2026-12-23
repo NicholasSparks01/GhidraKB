@@ -59,6 +59,7 @@ import java.util.List;
  *   SyncService         sync orchestration (kb.sync.*, the file watcher, debouncing)
  *   TreeController      the page tree + search/filter + drag-and-drop wiring
  *   GraphProvider       the Knowledge Graph and Subsystem Map window
+ *   ProposalsProvider   the window to decide on what AI agents proposed
  *   EditorController    the breadcrumb/byline/tags/viewer/editor panel
  *
  * This split exists deliberately -- the panel used to be one 1000+ line
@@ -77,6 +78,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     private StatusBar statusBar;
     private KbOptions options;
     private GraphProvider graphs;
+    private ProposalsProvider proposals;
     private AgentDialog agentDialog;
     private final Runnable agentsListener = () -> SwingUtilities.invokeLater(this::showAgents);
 
@@ -114,6 +116,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         options.dispose();
         pageController.dispose();
         graphs.dispose();
+        proposals.dispose();
         mentionsController.dispose();
         // Ghidra only does this itself for what's registered under the
         // plugin's own name, and the panel's is "KB".
@@ -167,8 +170,8 @@ public class KnowledgeBaseProvider extends ComponentProvider {
 
     private void showAgents() {
         AgentAccess access = AgentAccess.get();
-        statusBar.setAgents(!access.isEnabled() ? null : access.isRunning() ? "Agents can read"
-                : "Agents can't connect", access.problem());
+        statusBar.setAgents(!access.isEnabled() ? null : !access.isRunning() ? "Agents can't connect"
+                : access.isProposing() ? "Agents can propose" : "Agents can read", access.problem());
     }
 
     // ----------------------------------------------------------------
@@ -189,7 +192,7 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         editorController = new EditorController(pageController);
         mentionsController = new MentionsController(pageController, pageController, pageController::knowledgeMap,
                 new MarginIcons(tool, this::openFromMargin));
-        statusBar = new StatusBar(this::openAgentAccess);
+        statusBar = new StatusBar(this::openAgentAccess, () -> proposals.open());
         AgentAccess.get().addListener(agentsListener);
         showAgents();
         pageController.wire(treeController, editorController, mentionsController, statusBar);
@@ -197,6 +200,8 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController.setOptions(options);
         graphs = new GraphProvider(tool, pageController);
         pageController.setGraphs(graphs, () -> tool.showComponentProvider(this, true));
+        proposals = new ProposalsProvider(tool, pageController, statusBar::setProposals);
+        pageController.setProposals(proposals);
         editorController.setWorkflow(options.workflow());
         editorController.setMermaidEnabled(options.mermaidEnabled());
         editorController.setEmbedsEnabled(options.embedsEnabled());
@@ -419,9 +424,20 @@ public class KnowledgeBaseProvider extends ComponentProvider {
             }
         };
         agentsAction.setMenuBarData(new MenuData(new String[] { "AI Agent Access\u2026" }, null, "zz_agents"));
-        agentsAction.setDescription("Let AI agents on this computer read the Knowledge Base, and see what they ask");
+        agentsAction.setDescription("Let AI agents on this computer read the Knowledge Base or propose changes, and see what they ask");
         agentsAction.setHelpLocation(help("AI_Agents"));
         addLocalAction(agentsAction);
+
+        DockingAction proposalsAction = new DockingAction("Agent Proposals", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                proposals.open();
+            }
+        };
+        proposalsAction.setMenuBarData(new MenuData(new String[] { "Agent Proposals" }, null, "zz_agents"));
+        proposalsAction.setDescription("Accept, edit or reject what AI agents propose");
+        proposalsAction.setHelpLocation(help("Agent_Proposals"));
+        addLocalAction(proposalsAction);
 
         // Keyboard-only editing shortcuts -- no toolbar/menu presence, just
         // a default keybinding. Like every other local action here, the

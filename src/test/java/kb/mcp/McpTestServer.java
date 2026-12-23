@@ -39,7 +39,7 @@ public final class McpTestServer {
         }
 
         @Override
-        public JsonObject call(JsonObject arguments) {
+        public JsonObject call(JsonObject arguments, String client) {
             return JsonParser.parseString(result).getAsJsonObject();
         }
     }
@@ -78,12 +78,12 @@ public final class McpTestServer {
         kb.addTo(kb.createSubsystem("Loader", "Reads the image."), t.function("parse_header"),
                 t.function("read_block"));
         OpenPrograms open = new OpenPrograms(List.of(t.program), t.program);
-        List<McpProtocol.Tool> tools = new ArrayList<>(KbTools.of(() -> open));
+        List<McpProtocol.Tool> tools = new ArrayList<>(KbTools.of(() -> open, () -> true));
         if (args.length > 2 && args[2].equals("conformance")) {
             tools.addAll(FIXTURES);
         }
         McpServer server = McpServer.start(Integer.parseInt(args[0]), args[1], new McpProtocol("test",
-                KbTools.INSTRUCTIONS, tools, (client, tool, arguments, worked) -> System.out.println("CALL " + client
+                () -> KbTools.instructions(true), tools, (client, tool, arguments, worked) -> System.out.println("CALL " + client
                         + ": " + tool + " " + arguments + (worked ? "" : " (failed)"))));
         System.out.println("READY " + server.url());
         Thread.currentThread().join();

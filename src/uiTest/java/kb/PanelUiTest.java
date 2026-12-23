@@ -124,7 +124,8 @@ public class PanelUiTest {
     public void everyActionIsThere() {
         for (String name : List.of("Dashboard", "Knowledge Graph", "Subsystem Map", "New Page", "New Sub-Page",
                 "Edit Page", "Discard Edits", "Page History", "Rename Page", "Delete Page", "Sync Folder", "Refresh", "Show Templates",
-                "Save as Template", "Export Report", "AI Agent Access", "Bold", "Italic", "Insert Reference")) {
+                "Save as Template", "Export Report", "AI Agent Access",
+                "Agent Proposals", "Bold", "Italic", "Insert Reference")) {
             assertNotNull(name, ghidra.action(name));
         }
     }

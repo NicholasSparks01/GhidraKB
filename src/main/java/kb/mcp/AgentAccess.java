@@ -82,6 +82,7 @@ public final class AgentAccess {
     private final Deque<Request> requests = new ArrayDeque<>();
 
     private boolean enabled;
+    private boolean proposing;
     private int port = USUAL_PORT;
     private String token;
     private McpServer server;
@@ -139,6 +140,23 @@ public final class AgentAccess {
         return enabled;
     }
 
+    /** Whether agents may propose changes too, for a person to decide on. */
+    public synchronized boolean isProposing() {
+        return enabled && proposing;
+    }
+
+    /** @throws IOException if that couldn't be saved; nothing changes then */
+    public void setProposing(boolean may) throws IOException {
+        synchronized (this) {
+            if (token == null) {
+                return; // it's never been on
+            }
+            save(enabled, may, port, token);
+            proposing = may;
+        }
+        tell();
+    }
+
     /** Whether agents can connect right now. */
     public synchronized boolean isRunning() {
         return server != null;
@@ -168,7 +186,7 @@ public final class AgentAccess {
     public void set(boolean on, int newPort) throws IOException {
         synchronized (this) {
             String t = token == null ? newSecret() : token;
-            save(on, newPort, t);
+            save(on, proposing, newPort, t);
             if (server != null && (port != newPort || !on)) {
                 stop();
             }
@@ -183,7 +201,7 @@ public final class AgentAccess {
     public void newToken() throws IOException {
         synchronized (this) {
             String t = newSecret();
-            save(enabled, port, t);
+            save(enabled, proposing, port, t);
             token = t;
             stop();
         }
@@ -198,8 +216,9 @@ public final class AgentAccess {
                 problem = null;
             } else if (server == null) {
                 try {
-                    server = McpServer.start(port, token, new McpProtocol(KbVersion.get(), KbTools.INSTRUCTIONS,
-                            KbTools.of(this::programs), this::called));
+                    server = McpServer.start(port, token, new McpProtocol(KbVersion.get(),
+                            () -> KbTools.instructions(isProposing()), KbTools.of(this::programs, this::isProposing),
+                            this::called));
                     problem = null;
                     Msg.info(this, "Knowledge Base: agents can read it at " + url());
                 } catch (BindException e) {
@@ -274,6 +293,7 @@ public final class AgentAccess {
             token = null;
         }
         enabled = token != null && Boolean.parseBoolean(p.getProperty("enabled"));
+        proposing = Boolean.parseBoolean(p.getProperty("propose")); // not in files from before 0.14
         try {
             int n = Integer.parseInt(p.getProperty("port", "" + USUAL_PORT).trim());
             port = isPort(n) ? n : USUAL_PORT;
@@ -288,9 +308,10 @@ public final class AgentAccess {
 
     /** Where only the person can read it: whoever has the token can read the
      *  Knowledge Base. (On Windows, their user folder is already like that.) */
-    private void save(boolean on, int newPort, String secret) throws IOException {
+    private void save(boolean on, boolean propose, int newPort, String secret) throws IOException {
         Properties p = new Properties();
         p.setProperty("enabled", String.valueOf(on));
+        p.setProperty("propose", String.valueOf(propose));
         p.setProperty("port", String.valueOf(newPort));
         p.setProperty("token", secret);
         FileAttribute<?>[] mine = FileSystems.getDefault().supportedFileAttributeViews().contains("posix")

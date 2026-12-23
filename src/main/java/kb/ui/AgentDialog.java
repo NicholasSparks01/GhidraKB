@@ -59,6 +59,7 @@ public final class AgentDialog extends DialogComponentProvider {
     private final Runnable listener = () -> SwingUtilities.invokeLater(this::update);
 
     private final JCheckBox enabled = new JCheckBox("Let AI agents on this computer read the Knowledge Base");
+    private final JCheckBox propose = new JCheckBox("Let them propose changes");
     private final JTextField port = new JTextField(6);
     private final JButton apply = new JButton("Apply");
     private final JLabel state = new JLabel(" ");
@@ -95,9 +96,16 @@ public final class AgentDialog extends DialogComponentProvider {
         enabled.addActionListener(e -> set(enabled.isSelected()));
         add(all, enabled);
         add(all, note("An agent, such as Claude Code, can then read the pages and subsystems of every program open in "
-                + "Ghidra, and the names of the functions and types around them. It can't change anything.<br><br>"
+                + "Ghidra, and the names of the functions and types around them.<br><br>"
                 + "<b>What it reads is sent to the AI service it uses.</b> Leave this off while a program is open whose "
                 + "notes have to stay on this computer."));
+        gap(all, 6);
+        propose.setName("agents.propose");
+        propose.addActionListener(e -> propose(propose.isSelected()));
+        add(all, propose);
+        add(all, note("Agents can then suggest new pages, edits and subsystems. Nothing they suggest changes anything "
+                + "until you accept it, in the window <b>Agent Proposals</b>. An agent that's connected already may "
+                + "have to connect again."));
         gap(all, 10);
 
         port.setName("agents.port");
@@ -202,6 +210,15 @@ public final class AgentDialog extends DialogComponentProvider {
         update();
     }
 
+    private void propose(boolean may) {
+        try {
+            access.setProposing(may);
+        } catch (IOException e) {
+            Msg.showError(this, getComponent(), TITLE, "That couldn't be saved, so nothing has changed.", e);
+        }
+        update();
+    }
+
     private void replaceToken() {
         int answer = JOptionPane.showConfirmDialog(getComponent(), "Agents that are set up now can't connect any more "
                 + "until you give them the new token.\n\nMake a new one?", "New Token", JOptionPane.OK_CANCEL_OPTION,
@@ -220,6 +237,8 @@ public final class AgentDialog extends DialogComponentProvider {
     private void update() {
         boolean on = access.isEnabled();
         enabled.setSelected(on);
+        propose.setEnabled(on);
+        propose.setSelected(access.isProposing());
         state.setText(!on ? "Off" : access.isRunning() ? "On, at " + access.url() : "On, but not running");
         if (on && access.problem() != null) {
             setStatusText(access.problem());
@@ -269,7 +288,7 @@ public final class AgentDialog extends DialogComponentProvider {
                 case 0 -> time.format(new Date(r.at()));
                 case 1 -> r.client();
                 case 2 -> r.tool();
-                default -> r.worked() ? r.arguments() : r.arguments() + " (nothing found)";
+                default -> r.worked() ? r.arguments() : r.arguments() + " (didn't work)";
             };
         }
     }
