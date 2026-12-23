@@ -4,7 +4,7 @@ What each version brought. Every version is on the
 [releases page](https://github.com/NicholasSparks01/GhidraKB/releases), with its
 full list of changes.
 
-## 0.14
+## 0.14 (2026-12-23)
 
 - **AI agents can propose changes**: new pages, edits, tags, statuses and subsystem
   members. Each waits in **Agent Proposals** until you accept, edit or reject it, and
