@@ -5,7 +5,7 @@
 #   mcp-check.sh [GhidraKB.jar]      (without: what's compiled here)
 #
 # expected-<version>.yml lists what doesn't apply: it has tools, but no resources
-# or prompts. The tests fail if something on that list starts to pass.
+# or prompts. It fails too if something on that list starts to pass.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)

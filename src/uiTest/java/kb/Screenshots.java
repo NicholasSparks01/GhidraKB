@@ -28,6 +28,12 @@ import javax.swing.SwingUtilities;
 
 import org.junit.Test;
 
+import docking.ComponentProvider;
+import docking.SplitPanel;
+import generic.theme.GTheme;
+import generic.theme.ThemeManager;
+import generic.theme.builtin.FlatDarkTheme;
+import generic.theme.builtin.FlatLightTheme;
 import ghidra.app.services.GoToService;
 import ghidra.framework.model.DomainFile;
 import ghidra.program.database.ProgramBuilder;
@@ -71,12 +77,20 @@ public class Screenshots {
         Program program = ghidra.open(file);
         Window frame = SwingUtilities.getWindowAncestor(ghidra.panel().getComponent());
         GhidraSession.ui(() -> {
-            for (String other : List.of("Program Trees", "Symbol Tree", "Data Type Manager", "Console", "Console - Scripting")) {
-                if (ghidra.window(other) != null) {
-                    ghidra.window(other).setVisible(false);
+            for (ComponentProvider other : ghidra.tool.getWindowManager().getComponentProviders(
+                    ComponentProvider.class)) {
+                if (other.isVisible() && !List.of("Listing", "Decompiler", "Knowledge Base").contains(
+                        other.getName())) {
+                    other.setVisible(false);
                 }
             }
             frame.setSize(1600, 900);
+            frame.validate();
+            SplitPanel split = null;
+            for (Component c = ghidra.panel().getComponent(); c != null; c = c.getParent()) {
+                split = c instanceof SplitPanel s ? s : split;
+            }
+            split.setDividerPosition(0.42f);
             frame.validate();
             ghidra.tool.getService(GoToService.class).goTo(program.getFunctionManager()
                     .getFunctionAt(b.addr("0x401200")).getEntryPoint());
@@ -84,6 +98,9 @@ public class Screenshots {
         });
         Thread.sleep(6000);
         save(frame, "panel");
+        theme(new FlatDarkTheme());
+        save(frame, "panel-dark");
+        theme(new FlatLightTheme());
         ghidra.run("Dashboard");
         Thread.sleep(2000);
         save(ghidra.panel().getComponent(), "dashboard");
@@ -104,6 +121,11 @@ public class Screenshots {
         Thread.sleep(3500);
         save(graphs, "graph");
         ghidra.discard(program);
+    }
+
+    private static void theme(GTheme theme) throws Exception {
+        GhidraSession.ui(() -> ThemeManager.getInstance().setTheme(theme));
+        Thread.sleep(4000);
     }
 
     private static void save(Component c, String name) throws Exception {

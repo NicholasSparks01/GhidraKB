@@ -241,7 +241,7 @@ public final class DiscoveryService {
 
     /** Ghidra gives sets in no order, and only the first few are shown: the
      *  same ones each time. */
-    private static List<Function> inOrder(Set<Function> functions) {
+    public static List<Function> inOrder(Set<Function> functions) {
         return functions.stream().sorted(Comparator.comparing(Function::getEntryPoint)).toList();
     }
 

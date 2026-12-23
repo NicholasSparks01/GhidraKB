@@ -15,6 +15,7 @@
  */
 package kb;
 
+import generic.theme.ThemeListener;
 import ghidra.util.Msg;
 import kb.model.KbPage;
 import kb.embed.Embed;
@@ -166,6 +167,9 @@ public class EditorController {
     private final MarkdownRenderer renderer = new MarkdownRenderer();
 
     private JPanel component;
+    /** Kept here since Ghidra holds on to it only weakly. */
+    private final ThemeListener themeListener = e -> SwingUtilities.invokeLater(this::onThemeChanged);
+
     private JPanel headerPanel;
     private JLabel breadcrumbLabel;
     private JLabel titleLabel;
@@ -1200,7 +1204,7 @@ public class EditorController {
         applyThemeColors();
         updateEditControls();
         try {
-            generic.theme.Gui.addThemeListener(e -> SwingUtilities.invokeLater(this::onThemeChanged));
+            generic.theme.Gui.addThemeListener(themeListener);
         } catch (Throwable t) {
             // No Ghidra theme manager (unit tests): nothing to follow.
         }

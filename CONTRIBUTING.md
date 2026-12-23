@@ -80,6 +80,9 @@ and shared projects with two users on a real Ghidra Server (`src/uiTest`):
 ./gradlew uiTest -PuiTests=PanelUiTest      # one class
 ```
 
+The README's pictures come from there too: `./gradlew uiTest -PuiTests=Screenshots`
+draws them again, into `docs/images`.
+
 They use a settings folder of their own, not yours. Leave the mouse and keyboard
 alone while they run: taking the focus away can fail them.
 

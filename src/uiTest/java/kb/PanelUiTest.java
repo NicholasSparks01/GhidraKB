@@ -40,6 +40,7 @@ import java.util.stream.Stream;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JEditorPane;
+import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollBar;
@@ -53,6 +54,9 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import generic.theme.GTheme;
+import generic.theme.ThemeManager;
+import generic.theme.builtin.FlatDarkTheme;
 import ghidra.app.services.CodeViewerService;
 import ghidra.app.services.MarkerService;
 import ghidra.app.services.MarkerSet;
@@ -64,6 +68,7 @@ import ghidra.program.model.symbol.SourceType;
 import ghidra.util.task.TaskMonitor;
 import kb.mcp.AgentAccess;
 import kb.model.KbPage;
+import kb.ui.KbTheme;
 
 /** The panel, its dialogs and its margin icons, in a real CodeBrowser. */
 public class PanelUiTest {
@@ -493,6 +498,25 @@ public class PanelUiTest {
         GhidraSession.ui(() -> new PageService(program).saveBody(page("Net"), "From Ghidra.", "me"));
         GhidraSession.until("and goes out", () -> Files.readString(file).contains("From Ghidra."));
         GhidraSession.ui(() -> new SyncService(program).disable());
+    }
+
+    @Test
+    public void followsTheThemeWhileAPageIsOpen() throws Exception {
+        select(net);
+        JLabel title = (JLabel) GhidraSession.field(ghidra.editor(), "titleLabel");
+        System.gc(); // Ghidra doesn't hold on to who listens
+        ThemeManager themes = ThemeManager.getInstance();
+        GTheme before = themes.getActiveTheme();
+        java.awt.Color light = title.getForeground();
+        GhidraSession.ui(() -> themes.setTheme(new FlatDarkTheme()));
+        try {
+            GhidraSession.until("the page is in the new colors", () -> KbTheme.isDark()
+                    && !title.getForeground().equals(light)
+                    && title.getForeground().equals(KbTheme.foreground()));
+        } finally {
+            GhidraSession.ui(() -> themes.setTheme(before));
+        }
+        GhidraSession.until("and back", () -> title.getForeground().equals(light));
     }
 
     @Test

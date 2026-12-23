@@ -10,6 +10,8 @@ full list of changes.
   what's known about a function, address or data type, go through subsystems, and
   see what to document next. Off until you turn it on under **AI Agent Access**,
   for programs on this computer that have the token, and read-only.
+- An open page follows when you switch Ghidra between light and dark.
+- **Around this function** lists calls in the same order each time.
 
 ## 0.12 (2026-12-23)
 

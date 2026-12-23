@@ -8,6 +8,26 @@ sync them to a folder of real markdown files (e.g. an Obsidian vault).
 Pages live inside the Program itself, so they travel through Ghidra's
 normal checkin/checkout flow -- no separate database to keep in sync.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
+  <img src="docs/images/panel.png" alt="The Knowledge Base panel beside the Listing and the Decompiler: a page about a firmware header, with the structure and the decompiled function in it">
+</picture>
+
+- **Pages that know the code**: links to functions, addresses and types follow
+  renames, and the Listing and Decompiler show what has a page.
+- **What the code looks like now**: decompiled functions and structures inside
+  pages, always current.
+- **Where you stand**: a dashboard with statuses, tasks and coverage, and
+  suggestions for what to document next.
+- **The big picture**: a graph of what's connected, and a map of subsystems.
+- **Your notes, your files**: history for every page, sync with a folder of
+  markdown, reports, and an API for scripts.
+- **AI agents can read it**, if you let them.
+
+| Subsystem map | Knowledge graph |
+|---|---|
+| ![Three subsystems and the calls between them](docs/images/subsystems.png) | ![Pages, functions, types and subsystems with the links between them](docs/images/graph.png) |
+
 ## Status
 
 GhidraKB is beta software: usable day-to-day, but keep backups of any
@@ -15,9 +35,13 @@ Program you care about before trying a new version. Page storage is
 forward/backward-compatible and covered by unit tests, so upgrades aren't
 expected to lose data -- but "beta" still means verify on a copy first.
 
-Built and tested against **Ghidra 11.4.3, 12.0.4, 12.1.3, 12.1.4 and 12.2
-(PUBLIC)**. It's one build, tested on each of those; the zips differ only in
-the Ghidra version on the label. What's new is in the [changelog](CHANGELOG.md),
+| Ghidra (PUBLIC) | Java | Tested on |
+|---|---|---|
+| 12.2 | 25 | Linux, Windows, macOS |
+| 12.1.4, 12.1.3, 12.0.4, 11.4.3 | 21 | Linux |
+
+It's one build, tested on each of those; the zips differ only in the Ghidra
+version on the label. What's new is in the [changelog](CHANGELOG.md),
 and what's planned in the [roadmap](ROADMAP.md).
 
 ## Installing
@@ -518,7 +542,7 @@ change in any release.
 
 ## AI agents
 
-An AI agent such as Claude Code can use the Knowledge Base as its memory of a
+*New in 0.13.* An AI agent such as Claude Code can use the Knowledge Base as its memory of a
 binary: look up what's known before it analyzes something, over
 [MCP](https://modelcontextprotocol.io). It goes well beside an MCP server that
 gives agents Ghidra's decompiler; this one has your notes.
