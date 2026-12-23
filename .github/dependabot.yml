@@ -11,3 +11,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: npm
+    directory: /.github/scripts/mcp-check
+    schedule:
+      interval: weekly
+    groups:
+      mcp:
+        patterns: ["*"]

@@ -1,0 +1,9 @@
+{
+  "name": "ghidrakb-mcp-check",
+  "private": true,
+  "description": "Test tools for the server for AI agents. Used in CI only.",
+  "devDependencies": {
+    "@modelcontextprotocol/conformance": "0.2.0",
+    "@modelcontextprotocol/inspector": "2.20.0"
+  }
+}

@@ -242,6 +242,25 @@
     <B>Knowledge Base</B> in the Script Manager show how: one makes a page about the function at the
     cursor, the other exports the report. The README has more.</P>
 
+    <H2><A name="AI_Agents"></A>AI Agents</H2>
+
+    <P>An AI agent on this computer, such as Claude Code, can read the Knowledge Base over MCP, to
+    build on what's known. It's off until you turn it on: <B>AI Agent Access</B> in the panel's menu.
+    Tick the box, choose your agent, press <B>Copy</B>, and do what it says there.</P>
+
+    <UL>
+      <LI><B>What an agent reads is sent to the AI service it uses.</B> It can read the pages and
+      subsystems of every program open in a CodeBrowser, and the names of the functions and types
+      around them. Leave this off while one is open whose notes have to stay with you.</LI>
+      <LI>It can't change anything.</LI>
+      <LI>Only programs on this computer that have the token get in. <B>New Token&hellip;</B> shuts
+      out those that have the old one.</LI>
+      <LI>While it's on, the status bar says <B>Agents can read</B>; click that to open the window
+      again. <B>Asked lately</B> lists what agents asked.</LI>
+      <LI><B>Agents can't connect</B> means the port is taken, perhaps by another Ghidra. Close that,
+      or enter another port and press <B>Apply</B>; agents then need the new address.</LI>
+    </UL>
+
     <H2><A name="Discovery"></A>Knowledge Discovery</H2>
 
     <P>Knowledge Discovery looks at how documented code connects to the rest of the program.</P>

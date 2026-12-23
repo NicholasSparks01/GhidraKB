@@ -27,9 +27,11 @@ import docking.action.ToolBarData;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
 import ghidra.program.util.ProgramLocation;
+import kb.mcp.AgentAccess;
 import kb.model.KbPage;
 import kb.model.KbReference;
 import kb.subsystem.Subsystem.Member;
+import kb.ui.AgentDialog;
 import kb.ui.KbIcons;
 import kb.ui.StatusBar;
 import ghidra.util.HelpLocation;
@@ -40,6 +42,7 @@ import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
+import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -74,6 +77,8 @@ public class KnowledgeBaseProvider extends ComponentProvider {
     private StatusBar statusBar;
     private KbOptions options;
     private GraphProvider graphs;
+    private AgentDialog agentDialog;
+    private final Runnable agentsListener = () -> SwingUtilities.invokeLater(this::showAgents);
 
     public KnowledgeBaseProvider(PluginTool tool, Program program) {
         super(tool, "Knowledge Base", "KB");
@@ -102,6 +107,10 @@ public class KnowledgeBaseProvider extends ComponentProvider {
 
     /** The plugin is going away. */
     void dispose() {
+        AgentAccess.get().removeListener(agentsListener);
+        if (agentDialog != null) {
+            agentDialog.close();
+        }
         options.dispose();
         pageController.dispose();
         graphs.dispose();
@@ -146,6 +155,22 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         pageController.insertReference(ref);
     }
 
+    /** Where agents' access is turned on or off. */
+    private void openAgentAccess() {
+        if (agentDialog != null && agentDialog.isVisible()) {
+            agentDialog.toFront();
+            return;
+        }
+        agentDialog = new AgentDialog(AgentAccess.get());
+        tool.showDialog(agentDialog, this);
+    }
+
+    private void showAgents() {
+        AgentAccess access = AgentAccess.get();
+        statusBar.setAgents(!access.isEnabled() ? null : access.isRunning() ? "Agents can read"
+                : "Agents can't connect", access.problem());
+    }
+
     // ----------------------------------------------------------------
     // Construction
     // ----------------------------------------------------------------
@@ -164,7 +189,9 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         editorController = new EditorController(pageController);
         mentionsController = new MentionsController(pageController, pageController, pageController::knowledgeMap,
                 new MarginIcons(tool, this::openFromMargin));
-        statusBar = new StatusBar();
+        statusBar = new StatusBar(this::openAgentAccess);
+        AgentAccess.get().addListener(agentsListener);
+        showAgents();
         pageController.wire(treeController, editorController, mentionsController, statusBar);
         options = new KbOptions(tool, pageController::optionsChanged);
         pageController.setOptions(options);
@@ -384,6 +411,17 @@ public class KnowledgeBaseProvider extends ComponentProvider {
         exportAction.setDescription("Write pages to one markdown file that can be read without Ghidra");
         exportAction.setHelpLocation(help("Export"));
         addLocalAction(exportAction);
+
+        DockingAction agentsAction = new DockingAction("AI Agent Access", getOwner()) {
+            @Override
+            public void actionPerformed(ActionContext context) {
+                openAgentAccess();
+            }
+        };
+        agentsAction.setMenuBarData(new MenuData(new String[] { "AI Agent Access\u2026" }, null, "zz_agents"));
+        agentsAction.setDescription("Let AI agents on this computer read the Knowledge Base, and see what they ask");
+        agentsAction.setHelpLocation(help("AI_Agents"));
+        addLocalAction(agentsAction);
 
         // Keyboard-only editing shortcuts -- no toolbar/menu presence, just
         // a default keybinding. Like every other local action here, the

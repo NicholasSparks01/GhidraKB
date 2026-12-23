@@ -7,4 +7,5 @@ What the automatic checks can't judge. About ten minutes, in your own Ghidra:
 - [ ] Look at the panel, dashboard, graph and subsystem map in a light and a dark theme: nothing is cut off or unreadable.
 - [ ] Double-click a page icon in the Listing's margin and in the Decompiler's.
 - [ ] With a synced folder: change a page in Ghidra and in another editor.
+- [ ] Turn on **AI Agent Access** in the panel's menu, connect an agent the way it says, and ask it about a function you've documented. It shows under **Asked lately**. Turn it off: the agent can't read any more.
 - [ ] Export a report and read it.

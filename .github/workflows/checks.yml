@@ -227,6 +227,38 @@ jobs:
             build/uiTest-settings/**/*.log
           if-no-files-found: ignore
 
+  # The server for AI agents: MCP's own conformance tests, and a client people use.
+  agents:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-ghidra
+        with:
+          ghidra: ${{ fromJSON(needs.plan.outputs.newest).ghidra }}
+          java: ${{ fromJSON(needs.plan.outputs.newest).java }}
+          token: ${{ github.token }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: GhidraKB
+          path: ${{ runner.temp }}/extension
+
+      - name: Conformance tests and MCP Inspector
+        run: |
+          set -euo pipefail
+          unzip -q -j "$RUNNER_TEMP"/extension/*.zip GhidraKB/lib/GhidraKB.jar -d "$RUNNER_TEMP/built"
+          bash .github/scripts/mcp-check/mcp-check.sh "$RUNNER_TEMP/built/GhidraKB.jar"
+
   # What a pull request adds or updates, against known vulnerabilities.
   dependencies:
     if: github.event_name == 'pull_request'
@@ -239,7 +271,7 @@ jobs:
 
   all:
     name: All checks
-    needs: [plan, build, test, system, dependencies]
+    needs: [plan, build, test, system, agents, dependencies]
     if: always()
     runs-on: ubuntu-latest
     steps:

@@ -8,6 +8,26 @@ sync them to a folder of real markdown files (e.g. an Obsidian vault).
 Pages live inside the Program itself, so they travel through Ghidra's
 normal checkin/checkout flow -- no separate database to keep in sync.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
+  <img src="docs/images/panel.png" alt="The Knowledge Base panel beside the Listing and the Decompiler: a page about a firmware header, with the structure and the decompiled function in it">
+</picture>
+
+- **Pages that know the code**: links to functions, addresses and types follow
+  renames, and the Listing and Decompiler show what has a page.
+- **What the code looks like now**: decompiled functions and structures inside
+  pages, always current.
+- **Where you stand**: a dashboard with statuses, tasks and coverage, and
+  suggestions for what to document next.
+- **The big picture**: a graph of what's connected, and a map of subsystems.
+- **Your notes, your files**: history for every page, sync with a folder of
+  markdown, reports, and an API for scripts.
+- **AI agents can read it**, if you let them.
+
+| Subsystem map | Knowledge graph |
+|---|---|
+| ![Three subsystems and the calls between them](docs/images/subsystems.png) | ![Pages, functions, types and subsystems with the links between them](docs/images/graph.png) |
+
 ## Status
 
 GhidraKB is beta software: usable day-to-day, but keep backups of any
@@ -15,10 +35,14 @@ Program you care about before trying a new version. Page storage is
 forward/backward-compatible and covered by unit tests, so upgrades aren't
 expected to lose data -- but "beta" still means verify on a copy first.
 
-Built and tested against **Ghidra 11.4.3, 12.0.4, 12.1.3, 12.1.4 and 12.2
-(PUBLIC)**. It's one build, tested on each of those; the zips differ only in
-the Ghidra version on the label. What's planned is in the
-[roadmap](ROADMAP.md).
+| Ghidra (PUBLIC) | Java | Tested on |
+|---|---|---|
+| 12.2 | 25 | Linux, Windows, macOS |
+| 12.1.4, 12.1.3, 12.0.4, 11.4.3 | 21 | Linux |
+
+It's one build, tested on each of those; the zips differ only in the Ghidra
+version on the label. What's new is in the [changelog](CHANGELOG.md),
+and what's planned in the [roadmap](ROADMAP.md).
 
 ## Installing
 
@@ -516,6 +540,42 @@ analyzeHeadless <project folder> <project> -process <program> -noanalysis -readO
 From 1.0 on, `kb.api` only gains things until 2.0. Anything outside it can
 change in any release.
 
+## AI agents
+
+*New in 0.13.* An AI agent such as Claude Code can use the Knowledge Base as its memory of a
+binary: look up what's known before it analyzes something, over
+[MCP](https://modelcontextprotocol.io). It goes well beside an MCP server that
+gives agents Ghidra's decompiler; this one has your notes.
+
+It's off until you turn it on. In the panel's menu, open **AI Agent Access**, tick
+the box, pick your agent, press **Copy**, and do what it says there: for Claude Code,
+that's one command in a terminal. The panel's status bar says **Agents can read**
+for as long as it's on.
+
+| Tool | What the agent gets |
+|---|---|
+| `kb_overview` | Pages, statuses, tags, open tasks, coverage, what changed last |
+| `kb_list_pages` | The page tree |
+| `kb_search` | Pages by words, tag or status, with the lines that match |
+| `kb_read_page` | A page, and what links to it |
+| `kb_about` | What's known about a function, address, symbol or data type |
+| `kb_subsystems` | Subsystems, their members, and how they depend on each other |
+| `kb_suggest_next` | The functions most worth documenting next |
+
+What to know before turning it on:
+
+- **What an agent reads is sent to the AI service it uses.** It can read the pages
+  of every program open in a CodeBrowser, so leave this off while one is open whose
+  notes have to stay with you.
+- **It only reads.** Nothing an agent does changes a page.
+- **Only from this computer, and only with the token.** **New Token** shuts out
+  everyone who has the old one. Keep it out of files you share.
+- **Asked lately** in the same window lists what agents asked.
+
+There's one server for all of Ghidra's windows. If two Ghidras run at once, the
+second can't have the same port: only the first is read. From 1.0 on, the tools and
+their arguments stay as they are until 2.0; how the answers are worded can change.
+
 ## Development
 
 Thin Ghidra glue over plain controllers/services:
@@ -524,6 +584,8 @@ Thin Ghidra glue over plain controllers/services:
 - `PageController` / `TreeController` / `EditorController` -- UI orchestration
 - `PageService` / `SyncService` -- business logic
 - `kb.api` -- what scripts can use
+- `kb.mcp` -- what AI agents can: the protocol (`McpProtocol`), the server
+  (`McpServer`), the tools (`KbTools`), and turning it on (`AgentAccess`)
 - `kb.storage` -- persistence (`KbPageStore`, `KbPageCodec`, `PageHistory`)
 - `kb.sync` -- markdown-folder sync
 - `kb.mentions` -- the "Mentioned here" reverse index (`MentionIndex`, and
@@ -557,3 +619,6 @@ uses that build in all of them, and in the newest one on Windows and macOS too.
 ## License
 
 Apache License 2.0 -- see [LICENSE](LICENSE).
+
+GhidraKB is an independent project. It isn't affiliated with or endorsed by the
+National Security Agency, which develops [Ghidra](https://github.com/NationalSecurityAgency/ghidra).

@@ -193,8 +193,9 @@ public final class KnowledgeGraphBuilder {
             }
             function(f);
             int added = 0;
-            Set<Function> around = new java.util.LinkedHashSet<>(f.getCalledFunctions(monitor));
-            around.addAll(f.getCallingFunctions(monitor));
+            Set<Function> around = new java.util.LinkedHashSet<>(
+                    DiscoveryService.inOrder(f.getCalledFunctions(monitor)));
+            around.addAll(DiscoveryService.inOrder(f.getCallingFunctions(monitor)));
             for (Function other : around) {
                 Function real = DiscoveryService.resolve(other);
                 if (real != null && added < EXPAND_LIMIT) {

@@ -162,7 +162,7 @@ public final class DiscoveryService {
     public static FunctionInsight insight(Program program, KnowledgeMap map, Function function,
             TaskMonitor monitor) {
         Map<Address, Function> callees = new LinkedHashMap<>();
-        for (Function callee : function.getCalledFunctions(monitor)) {
+        for (Function callee : inOrder(function.getCalledFunctions(monitor))) {
             Function target = resolve(callee);
             if (target != null && !target.equals(function)) {
                 callees.putIfAbsent(target.getEntryPoint(), target);
@@ -179,7 +179,7 @@ public final class DiscoveryService {
         }
         List<Related> documentedCallers = new ArrayList<>();
         Set<Address> seen = new LinkedHashSet<>();
-        for (Function caller : function.getCallingFunctions(monitor)) {
+        for (Function caller : inOrder(function.getCallingFunctions(monitor))) {
             Function source = resolve(caller);
             if (source != null && !source.equals(function) && seen.add(source.getEntryPoint())
                     && map.hasPages(source.getEntryPoint())) {
@@ -237,6 +237,12 @@ public final class DiscoveryService {
     public static Function resolve(Function f) {
         Function target = f.isThunk() ? f.getThunkedFunction(true) : f;
         return target == null || target.isExternal() ? null : target;
+    }
+
+    /** Ghidra gives sets in no order, and only the first few are shown: the
+     *  same ones each time. */
+    public static List<Function> inOrder(Set<Function> functions) {
+        return functions.stream().sorted(Comparator.comparing(Function::getEntryPoint)).toList();
     }
 
     private static Discovery.Fn fn(Function f) {

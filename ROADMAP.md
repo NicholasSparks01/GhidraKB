@@ -48,6 +48,7 @@ published, the built zip has to pass:
 | Unit tests, on the exact build that ships | Every supported Ghidra |
 | Installing the zip, then writing, saving and reopening a page | Every supported Ghidra |
 | The panel, editor, margins and dialogs in a real CodeBrowser | Every supported Ghidra |
+| MCP's own conformance tests, and MCP Inspector | Newest Ghidra |
 | Programs saved by older releases, back to 0.1.0 | Every supported Ghidra |
 | Check-in and merge with two users on a Ghidra Server | Every supported Ghidra |
 | All but the last on other systems | Windows and macOS, newest Ghidra |
@@ -88,7 +89,5 @@ older versions would show them as garbled text.
 
 ## Presentation
 
-- GitHub: description, topics, screenshots, a short demo.
-- Changelog, security policy, issue templates, support table, and a note that
-  GhidraKB isn't affiliated with the NSA.
+- GitHub: a short demo.
 - In Ghidra: a short first-run guide and an About entry.
