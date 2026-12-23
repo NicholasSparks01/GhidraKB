@@ -1,0 +1,17 @@
+[[function:main]] -> [FUNCTION main null]
+[[function:Net::send|the sender]] -> [FUNCTION Net::send the sender]
+[[address:00401000]] -> [ADDRESS 00401000 null]
+[[address:ram:00401000|here]] -> [ADDRESS ram:00401000 here]
+[[symbol:g_config]] -> [SYMBOL g_config null]
+[[datatype:/net/Frame]] -> [DATATYPE /net/Frame null]
+[[bookmark:Boot]] -> [BOOKMARK Boot null]
+[[page:Boot sequence]] -> [PAGE Boot sequence null]
+[[page:Boot sequence|start]] -> [PAGE Boot sequence start]
+[[main]] -> []
+[[nothing:main]] -> []
+![[decompile:main]] -> DECOMPILE main 0
+![[decompile:main|20]] -> DECOMPILE main 20
+![[disasm:00401000|8]] -> DISASM 00401000 8
+![[struct:/net/Frame]] -> STRUCT /net/Frame 0
+![[page:Boot]] -> nothing
+types: [ADDRESS, BOOKMARK, DATATYPE, FUNCTION, SYMBOL, PAGE]

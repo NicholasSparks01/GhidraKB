@@ -125,6 +125,30 @@ public class Screenshots {
         save(graphs, "graph");
         proposals(program, main.id());
         ghidra.discard(program);
+        welcome(frame);
+    }
+
+    private void welcome(Window frame) throws Exception {
+        ProgramBuilder b = new ProgramBuilder("fresh.bin", "x86:LE:32:default", this);
+        Program made = b.getProgram();
+        int tx = made.startTransaction("make");
+        code(b, made);
+        made.getOptions(Program.PROGRAM_INFO).setBoolean("Analyzed", true);
+        made.endTransaction(tx, true);
+        DomainFile file = ghidra.store(made, "fresh.bin");
+        b.dispose();
+        if (made.isUsedBy(this)) {
+            made.release(this);
+        }
+        Program program = ghidra.open(file);
+        ghidra.tool.getService(GoToService.class).goTo(program.getAddressFactory().getAddress("401200"));
+        Thread.sleep(2000);
+        save(ghidra.panel().getComponent(), "welcome");
+        ghidra.dialog("About GhidraKB", "About GhidraKB", d -> {
+            write(d.getComponent(0), new File("build/about.png")); // only to look at
+            GhidraSession.press(d, "Close");
+        });
+        ghidra.discard(program);
     }
 
     private void proposals(Program program, String header) throws Exception {
@@ -157,18 +181,19 @@ public class Screenshots {
     }
 
     private static void save(Component c, String name) throws Exception {
-        File folder = new File("docs/images");
-        folder.mkdirs();
-        GhidraSession.ui(() -> {
-            BufferedImage image = new BufferedImage(c.getWidth(), c.getHeight(), BufferedImage.TYPE_INT_RGB);
-            Graphics2D g = image.createGraphics();
-            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g.setColor(c.getBackground());
-            g.fillRect(0, 0, c.getWidth(), c.getHeight());
-            c.printAll(g);
-            g.dispose();
-            ImageIO.write(image, "png", new File(folder, name + ".png"));
-        });
+        GhidraSession.ui(() -> write(c, new File("docs/images", name + ".png")));
+    }
+
+    private static void write(Component c, File to) throws Exception {
+        to.getParentFile().mkdirs();
+        BufferedImage image = new BufferedImage(c.getWidth(), c.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setColor(c.getBackground());
+        g.fillRect(0, 0, c.getWidth(), c.getHeight());
+        c.printAll(g);
+        g.dispose();
+        ImageIO.write(image, "png", to);
     }
 
     private static void code(ProgramBuilder b, Program p) throws Exception {

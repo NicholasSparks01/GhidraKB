@@ -21,6 +21,24 @@
     GhidraKB's version. Open it with
     <B>Window &rarr; Knowledge Base</B>.</P>
 
+    <H2><A name="Getting_Started"></A>Getting Started</H2>
+
+    <P>For a program that has no pages yet, the panel shows the ways to start:</P>
+
+    <UL>
+      <LI><B>Write about</B> the function at the cursor. The page comes with headings to fill in, and
+      a link to the function.</LI>
+      <LI><B>Write the first page</B>, blank or from a <A href="#New_Page">template</A>.</LI>
+      <LI><B>Use a folder of markdown files</B>: its files become pages, and
+      <A href="#Sync">changes go both ways</A>.</LI>
+      <LI><B>Connect an AI agent</B>, which can then <A href="#AI_Agents">read your pages</A> and
+      suggest changes.</LI>
+    </UL>
+
+    <P>While you write, type <CODE>[[</CODE> to link to a function, address, type or page. From then on
+    the page is listed under <B>Mentioned here</B> whenever you're at that place, and has an icon in the
+    margin of the Listing and the Decompiler.</P>
+
     <H2><A name="Dashboard"></A>Dashboard</H2>
 
     <P>With no page selected, or after clicking <B>Dashboard</B> (Ctrl+Shift+D), the panel shows an
@@ -240,7 +258,7 @@
     <P>Ghidra scripts can use the Knowledge Base through <CODE>kb.api.KnowledgeBase</CODE>, headless
     too: <CODE>KnowledgeBase kb = KnowledgeBase.of(currentProgram);</CODE>. Two scripts under
     <B>Knowledge Base</B> in the Script Manager show how: one makes a page about the function at the
-    cursor, the other exports the report. The README has more.</P>
+    cursor, the other exports the report. The guide on GhidraKB's GitHub page has more.</P>
 
     <H2><A name="AI_Agents"></A>AI Agents</H2>
 
@@ -358,6 +376,13 @@
     <P>Subsystems are stored in the program, and every change can be undone with
     <B>Edit &rarr; Undo</B> in the CodeBrowser. Renaming a function or data type, or rebasing the
     program, doesn't lose it from its subsystem.</P>
+
+    <H2><A name="About"></A>About GhidraKB</H2>
+
+    <P><B>About GhidraKB</B> in the panel's menu, or a click on the version at the bottom right, shows
+    which version this is, with links to what's new and to where problems are reported. <B>Copy
+    Details</B> copies the versions of GhidraKB, Ghidra and Java, for such a report. The links open in
+    your browser; GhidraKB itself doesn't connect to anything.</P>
 
     <H2><A name="Options"></A>Options</H2>
 

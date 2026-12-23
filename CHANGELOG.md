@@ -4,6 +4,18 @@ What each version brought. Every version is on the
 [releases page](https://github.com/NicholasSparks01/GhidraKB/releases), with its
 full list of changes.
 
+## 0.15
+
+- **GhidraKB has a face**: a burning book on the panel, and the dragon that guards it.
+- **A place to start**: for a program without pages, the panel offers to write about
+  the function at the cursor, write the first page, use a folder of markdown files or
+  connect an AI agent.
+- **About GhidraKB**, in the panel's menu or by clicking the version at the bottom right:
+  what's new, where to report a problem, and the versions to mention there.
+- What scripts, agents, synced folders and other people's programs rely on is checked
+  with every change, so that it stays as it is from 1.0 on.
+- The README is shorter; everything in detail is in the new [guide](docs/guide.md).
+
 ## 0.14 (2026-12-23)
 
 - **AI agents can propose changes**: new pages, edits, tags, statuses and subsystem

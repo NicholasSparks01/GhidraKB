@@ -75,6 +75,7 @@ import kb.model.PageTemplates;
 import kb.model.UserTemplates;
 import kb.ui.NewPageDialog;
 import kb.ui.ProposalPanel;
+import kb.ui.WelcomeRenderer;
 import ghidra.program.model.listing.Function;
 import java.time.LocalDate;
 
@@ -126,6 +127,8 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     private KbOptions options;
     private GraphProvider graphs;
     private ProposalsProvider proposals;
+    private Runnable openAgents = () -> { };
+    private Runnable openGuide = () -> { };
     /** Brings the Knowledge Base panel to the front. */
     private Runnable showPanel = () -> {
     };
@@ -484,9 +487,7 @@ public class PageController implements TreeController.SelectionListener, KbPageT
         boolean selectedStillThere = previouslySelectedId != null
                 && listed.stream().anyMatch(p -> p.getId().equals(previouslySelectedId));
         if (allPages.isEmpty() && !selectedStillThere) {
-            editorController.showEmptyState(
-                    "Start your Knowledge Base\n\nCreate the first page with the New Page button above,"
-                            + "\nor right-click in the page list.");
+            editorController.showWelcome(templateContext(cursorAddress).functionName());
         } else if (previouslySelectedId == null) {
             showDashboard();
         } else if (selectedStillThere) {
@@ -506,6 +507,23 @@ public class PageController implements TreeController.SelectionListener, KbPageT
 
     public void createPage(String parentId) {
         createPage(parentId, cursorAddress, null);
+    }
+
+    @Override
+    public void onStart(WelcomeRenderer.Way way) {
+        switch (way) {
+            case FUNCTION -> createPage(null, cursorAddress, PageTemplates.FUNCTION.name());
+            case PAGE -> createPage(null);
+            case FOLDER -> configureSyncFolder();
+            case AGENT -> openAgents.run();
+            case HELP -> openGuide.run();
+        }
+    }
+
+    /** What the welcome's last two links do. */
+    void setStartActions(Runnable openAgents, Runnable openGuide) {
+        this.openAgents = openAgents;
+        this.openGuide = openGuide;
     }
 
     /** Creates a page, with templates filled in for the function at
@@ -1085,6 +1103,9 @@ public class PageController implements TreeController.SelectionListener, KbPageT
     public void setCursorLocation(ProgramLocation loc) {
         if (loc != null && loc.getProgram() == program && loc.getAddress() != null) {
             cursorAddress = loc.getAddress();
+            if (editorController.isShowingWelcome()) {
+                editorController.showWelcome(templateContext(cursorAddress).functionName());
+            }
         }
     }
 

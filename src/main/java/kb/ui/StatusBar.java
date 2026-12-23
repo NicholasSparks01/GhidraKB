@@ -44,8 +44,9 @@ public class StatusBar extends JPanel {
     private int newer;
 
     /** @param openAgents run when the note about agents is clicked
-     *  @param openProposals run when the number of proposals is */
-    public StatusBar(Runnable openAgents, Runnable openProposals) {
+     *  @param openProposals run when the number of proposals is
+     *  @param openAbout run when the version is */
+    public StatusBar(Runnable openAgents, Runnable openProposals, Runnable openAbout) {
         super(new BorderLayout(12, 0));
         clickable(agents, openAgents);
         clickable(proposals, openProposals);
@@ -56,10 +57,13 @@ public class StatusBar extends JPanel {
         end.add(proposals);
         end.add(agents);
         end.add(right);
+        clickable(version, openAbout);
+        version.setVisible(true);
+        version.setName("status.version");
         version.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
         version.setToolTipText("GhidraKB " + KbVersion.get() + " on Ghidra "
                 + (Application.isInitialized() ? Application.getApplicationVersion() : "?")
-                + " -- please say so when reporting a problem");
+                + ". Click for more.");
         end.add(version);
         add(end, BorderLayout.EAST);
         applyTheme();
